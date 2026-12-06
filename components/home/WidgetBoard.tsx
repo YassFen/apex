@@ -88,7 +88,7 @@ export function WidgetBoard({ scope, profile, widgets, header }: { scope: BoardS
               <p className="text-sm font-semibold min-w-0">Arrastra para ordenar</p>
               <div className="flex gap-2 flex-shrink-0">
                 <button type="button" onClick={() => setLayout(merge(null, widgets))} aria-label="Restablecer" className="size-10 rounded-full bg-p2 grid place-items-center"><ArrowCounterClockwise size={18} /></button>
-                <button type="button" onClick={finish} className="h-10 px-5 rounded-full bg-t text-bg font-semibold">Listo</button>
+                <button type="button" onClick={finish} className="h-10 px-5 rounded-full bg-ac text-onac font-semibold">Listo</button>
               </div>
             </div>
 
@@ -117,7 +117,7 @@ export function WidgetBoard({ scope, profile, widgets, header }: { scope: BoardS
             )}
           </motion.div>
         ) : (
-          <motion.div key="view" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex flex-col gap-2.5">
+          <motion.div key="view" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex flex-col gap-4">
             {visible.map((item, i) => (
               <motion.div key={item.id} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.3, delay: Math.min(i, 4) * 0.04, ease: [0.22, 1, 0.36, 1] }}>
@@ -127,7 +127,7 @@ export function WidgetBoard({ scope, profile, widgets, header }: { scope: BoardS
             {visible.length === 0 && (
               <Card className="text-center py-10">
                 <p className="text-mu">Tu inicio está vacío.</p>
-                <button type="button" onClick={() => setEditing(true)} className="mt-3 h-10 px-5 rounded-full bg-t text-bg font-semibold">Agregar widgets</button>
+                <button type="button" onClick={() => setEditing(true)} className="mt-3 h-10 px-5 rounded-full bg-ac text-onac font-semibold">Agregar widgets</button>
               </Card>
             )}
           </motion.div>
@@ -143,7 +143,7 @@ function EditCard({ item, widget, onHide }: { item: LayoutItem; widget: Widget; 
     <Reorder.Item value={item} dragListener={false} dragControls={controls}
       onDragStart={() => playSound('tick')} onDragEnd={() => playSound('tap')}
       whileDrag={{ scale: 1.02, zIndex: 20 }} transition={{ type: 'spring', stiffness: 500, damping: 34 }}
-      className="relative rounded-2xl bg-p select-none overflow-hidden">
+      className="relative rounded-[24px] bg-p select-none overflow-hidden">
       <div className="flex items-center gap-1 h-12 pl-1 pr-2">
         <span onPointerDown={e => controls.start(e)} aria-label={`Mover ${widget.label}`}
           className="flex-1 min-w-0 h-full flex items-center gap-1.5 px-2 cursor-grab active:cursor-grabbing touch-none">

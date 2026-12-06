@@ -50,7 +50,7 @@ export function GenerateWodSheet({ open, onClose, hits, maxesLb, unit }: {
           <ArrowsClockwise size={18} aria-hidden /> Otra opción
         </button>
         <Link href={`/timer?mode=${wod.type}&mins=${wod.minutes}&wod=${encodeURIComponent(wod.title)}`}
-          className="h-[52px] rounded-full bg-t text-bg font-semibold flex items-center justify-center gap-2 active:scale-[0.97] transition">
+          className="h-[52px] rounded-full bg-ac text-onac font-semibold flex items-center justify-center gap-2 active:scale-[0.97] transition">
           <Timer size={18} weight="fill" aria-hidden /> Empezar
         </Link>
       </div>

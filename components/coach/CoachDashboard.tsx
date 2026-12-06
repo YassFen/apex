@@ -16,21 +16,13 @@ import type { Profile, Box } from '@/lib/types/database'
 import { NextEventCard, type NextEvent } from '@/components/calendar/NextEventCard'
 import { WidgetBoard } from '@/components/home/WidgetBoard'
 import { ChallengesWidget } from '@/components/challenges/ChallengesWidget'
-import { SectionHeader, InsightCard, Sparkline, HabitDots } from '@/components/ui/kit'
-import { Segmented } from '@/components/ui/motion'
+import { motion } from 'motion/react'
+import { formatDateOnly as fmtDay } from '@/lib/utils/dates'
 import type { ChallengeSummary } from '@/lib/utils/challenges'
 
 export interface CoachActivity {
   days: { date: string; athletes: number }[]
   inactive: { id: string; name: string; avatar: string | null; days: number | null }[]
-  /** Last 30 days, oldest first: was a WOD published that day. */
-  wodDays?: boolean[]
-  /** Athletes who logged a WOD from Monday to today. */
-  weekAthletes?: number
-  /** Classes of today and of the week (cancelled ones left out); weekAttended = distinct athletes who came this week. */
-  classes?: { todayTotal: number; todayDone: number; weekTotal: number; weekDone: number; weekAttended: number }
-  /** Records logged by box athletes: last 30 days and per week (last 6, oldest first). */
-  records?: { last30: number; weekly: number[] }
 }
 
 interface Props {
@@ -89,7 +81,7 @@ export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResu
       <Topbar title="Inicio" profile={profile}
         actions={
           <Link href="/coach/publish-wod" aria-label="Nuevo WOD"
-            className="inline-flex items-center gap-1.5 h-10 px-3 sm:px-4 rounded-full bg-t text-bg text-sm font-semibold hover:bg-t/90 transition active:scale-95">
+            className="inline-flex items-center gap-1.5 h-10 px-3 sm:px-4 rounded-full bg-ac text-onac text-sm font-bold hover:bg-ac/90 transition active:scale-95">
             <Plus size={16} strokeWidth={2.5} aria-hidden />
             <span className="hidden sm:inline">Nuevo WOD</span>
           </Link>
@@ -106,7 +98,7 @@ export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResu
             <div className="font-display text-3xl font-bold mb-2 tracking-tight">Crea tu box</div>
             <p className="text-mu text-sm mb-6 max-w-xs mx-auto text-pretty">Configura tu box para publicar WODs, invitar atletas y ver el leaderboard en vivo.</p>
             <Link href="/coach/create-box"
-              className="inline-flex items-center gap-2 h-12 px-6 rounded-full bg-t text-bg font-bold hover:bg-ac/90 transition active:scale-95">
+              className="inline-flex items-center gap-2 h-12 px-6 rounded-full bg-ac text-onac font-bold hover:bg-ac/90 transition active:scale-95">
               <Plus size={18} strokeWidth={2.5} aria-hidden /> Crear mi box
             </Link>
           </Card>
@@ -117,7 +109,6 @@ export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResu
               <h2 className="font-display text-[34px] font-bold leading-tight tracking-tight">Hola, {firstName}</h2>
             </>}
             widgets={[
-              { id: 'rings', label: 'Anillos del día', desc: 'Registros, clases y asistencia', render: () => <CoachRings activity={activity} athleteCount={athleteCount} todayResults={todayResults} /> },
               { id: 'today', label: 'WOD de hoy', desc: 'El WOD y cuántos registraron', render: () => (<>
             {todayWod ? (
               <Card padding={false} className="overflow-hidden">
@@ -162,8 +153,7 @@ export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResu
               </Link>
             )}
               </>) },
-              { id: 'activity', label: 'Estadísticas', desc: 'Asistencia, resultados, inactivos y récords', render: () => <StatsGrid activity={activity} /> },
-              { id: 'habits', label: 'Hábitos', desc: 'Días con WOD publicado', render: () => <HabitsCard days={activity.wodDays ?? []} /> },
+              { id: 'activity', label: 'Actividad del box', desc: 'Atletas que entrenaron cada día', render: () => <ActivityCard days={activity.days} total={athleteCount} /> },
               { id: 'inactive', label: 'Atletas por recuperar', desc: '14+ días sin registrar un WOD', render: () => <InactiveCard list={activity.inactive} /> },
               { id: 'nextEvent', label: 'Próximo evento', desc: 'Competencias del box', render: () => <NextEventCard event={nextEvent} /> },
               { id: 'challenges', label: 'Retos', desc: 'Retos activos en tu box', render: () => <ChallengesWidget challenges={challenges} /> },
@@ -206,7 +196,7 @@ export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResu
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <div className="text-xs text-mu font-semibold">Atletas</div>
-                  <div className="text-[34px] tabular-nums leading-none mt-1">{athleteCount}</div>
+                  <div className="font-display text-4xl font-bold tabular-nums leading-none mt-1 tracking-tight">{athleteCount}</div>
                 </div>
                 <div className="flex -space-x-2.5">
                   {recentMembers.slice(0, 4).map(m => m.avatar ? (
@@ -264,96 +254,37 @@ export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResu
 
 /* ── Coach widgets ───────────────────────────────────────────────────────── */
 
-const WEEK_GOAL = 0.6   // target for weekly attendance: 60% of the box
-
-function Ring({ value, label, sub, target, size, tone }: {
-  value: number; label: string; sub: React.ReactNode; target: string; size: 'sm' | 'lg'; tone: string
-}) {
-  const R = 44, C = 2 * Math.PI * R
+function ActivityCard({ days, total }: { days: CoachActivity['days']; total: number }) {
+  if (days.length === 0) return null
+  const max = Math.max(1, ...days.map(d => d.athletes))
+  const week = days.slice(-7).reduce((s, d) => s + d.athletes, 0)
+  const prev = days.slice(0, 7).reduce((s, d) => s + d.athletes, 0)
+  const diff = prev ? Math.round(((week - prev) / prev) * 100) : null
   return (
-    <div className="flex flex-col items-center text-center min-w-0">
-      <div className="relative w-full aspect-square">
-        <svg viewBox="0 0 100 100" className={cn('absolute inset-0 w-full h-full -rotate-90', tone)} aria-hidden>
-          <circle cx="50" cy="50" r={R} fill="none" strokeWidth="7" className="stroke-t/10" />
-          <circle cx="50" cy="50" r={R} fill="none" strokeWidth="7" strokeLinecap="round" className="stroke-current"
-            strokeDasharray={C} strokeDashoffset={C * (1 - Math.min(1, Math.max(0, value)))} style={{ transition: 'stroke-dashoffset .6s ease-out' }} />
-        </svg>
-        <span className={cn('absolute inset-0 grid place-items-center tabular-nums leading-none', size === 'lg' ? 'text-[34px]' : 'text-[24px]')}>
-          {Math.round(Math.min(1, Math.max(0, value)) * 100)}<span className="text-[13px] text-mu ml-0.5">%</span>
-        </span>
-      </div>
-      <div className="mt-2 text-[13px] text-mu leading-tight text-balance">{label}</div>
-      <div className="text-[15px] mt-0.5 leading-tight tabular-nums">{sub}</div>
-      <div className="text-[11px] text-mu mt-0.5 leading-tight">{target}</div>
-    </div>
-  )
-}
-
-function CoachRings({ activity, athleteCount, todayResults }: { activity: CoachActivity; athleteCount: number; todayResults: number }) {
-  const [mode, setMode] = useState<'hoy' | 'semana'>('hoy')
-  const c = activity.classes ?? { todayTotal: 0, todayDone: 0, weekTotal: 0, weekDone: 0, weekAttended: 0 }
-  const week = mode === 'semana'
-  const logged = week ? (activity.weekAthletes ?? 0) : todayResults
-  const done = week ? c.weekDone : c.todayDone
-  const total = week ? c.weekTotal : c.todayTotal
-  const goal = Math.max(1, Math.ceil(athleteCount * WEEK_GOAL))
-  const left = (n: number) => `${Math.max(0, n)} faltan`
-  const ratio = (a: number, b: number) => (b > 0 ? a / b : 0)
-  return (
-    <section aria-label="Resumen" className="rounded-2xl bg-p px-4 pt-5 pb-4">
-      <div className="grid grid-cols-[1fr_1.4fr_1fr] gap-3 items-end">
-        <Ring size="sm" tone="text-ac" value={ratio(logged, athleteCount)} label={week ? 'Atletas que registraron' : 'Registraron hoy'}
-          sub={<>{logged} · <span className="text-mu">{left(athleteCount - logged)}</span></>} target={`Meta: ${athleteCount}`} />
-        <Ring size="lg" tone="text-bl" value={ratio(done, total)} label={week ? 'Clases de la semana' : 'Clases de hoy'}
-          sub={<>{done} · <span className="text-mu">{left(total - done)}</span></>} target={`Meta: ${total}`} />
-        <Ring size="sm" tone="text-gr" value={ratio(c.weekAttended, goal)} label="Asistencia semanal"
-          sub={<>{c.weekAttended} · <span className="text-mu">{left(goal - c.weekAttended)}</span></>} target={`Meta: ${goal} (${Math.round(WEEK_GOAL * 100)}%)`} />
-      </div>
-      <Segmented id="coach-hero" value={mode} onChange={setMode} className="mt-5" options={[['hoy', 'Hoy'], ['semana', 'Semana']] as const} />
-    </section>
-  )
-}
-
-function StatsGrid({ activity }: { activity: CoachActivity }) {
-  const days = activity.days
-  const week = days.slice(-7).map(d => d.athletes)
-  const avg14 = days.length ? Math.round(days.reduce((s, d) => s + d.athletes, 0) / days.length) : 0
-  const names = activity.inactive.slice(0, 3).map(a => a.name.split(' ')[0]).join(', ')
-  const rec = activity.records
-  return (
-    <section className="flex flex-col gap-3">
-      <SectionHeader title="Estadísticas" href="/analytics" />
-      <div className="grid grid-cols-2 gap-3">
-        <InsightCard href="/analytics?m=activity" title="Asistencia" period="Últimos 14 días" value={avg14} unit="atletas/día"
-          chart={<Sparkline bars values={days.map(d => d.athletes)} tone="text-ac" />} />
-        <InsightCard href="/analytics?m=results" title="Resultados WOD" period="Últimos 7 días" value={week.reduce((s, v) => s + v, 0)} unit="resultados"
-          chart={<Sparkline bars values={week} tone="text-bl" />} />
-        <InsightCard href="/coach/athletes" title="Atletas inactivos" period="14+ días sin registrar" value={activity.inactive.length} unit={activity.inactive.length === 1 ? 'atleta' : 'atletas'}
-          chart={<p className="text-[13px] text-mu leading-snug line-clamp-3">{names || 'Todos al día'}</p>} />
-        <InsightCard href="/analytics?m=records" title="Récords del box" period="Últimos 30 días" value={rec?.last30 ?? 0} unit="récords"
-          chart={<Sparkline values={rec && rec.weekly.length > 1 ? rec.weekly : [0, 0]} tone="text-gr" />} />
-      </div>
-    </section>
-  )
-}
-
-function HabitsCard({ days }: { days: boolean[] }) {
-  const week = days.slice(-7).filter(Boolean).length
-  return (
-    <section className="flex flex-col gap-3">
-      <SectionHeader title="Hábitos" />
-      <div className="rounded-2xl bg-p p-4">
-        <div className="flex items-baseline justify-between gap-3 mb-3">
-          <div>
-            <div className="text-[17px] font-medium leading-tight">Días con WOD publicado</div>
-            <div className="text-[13px] text-mu mt-0.5">Últimos 30 días</div>
-          </div>
-          <span className="text-[19px] tabular-nums flex-shrink-0">{week}<span className="text-[13px] text-mu">/7 esta semana</span></span>
+    <Card>
+      <div className="flex items-start justify-between mb-4">
+        <div>
+          <h3 className="font-semibold">Actividad del box</h3>
+          <p className="text-mu text-sm">Atletas que registraron cada día · {total} en el box</p>
         </div>
-        <HabitDots days={days.length ? days : Array.from({ length: 30 }, () => false)} tone="bg-ac" />
-        <Link href="/coach/publish-wod" className="mt-4 inline-flex items-center justify-center h-11 px-5 rounded-full bg-t text-bg text-sm font-semibold active:scale-95 transition">Publicar WOD</Link>
+        {diff !== null && (
+          <span className={cn('px-2.5 py-1 rounded-full text-xs font-bold', diff >= 0 ? 'bg-gr/15 text-gr' : 'bg-rd/15 text-rd')}>
+            {diff >= 0 ? '+' : ''}{diff}% vs semana anterior
+          </span>
+        )}
       </div>
-    </section>
+      <div className="flex items-end gap-1.5 h-32">
+        {days.map((d, i) => (
+          <div key={d.date} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
+            <span className="text-[10px] text-mu tabular-nums">{d.athletes || ''}</span>
+            <motion.div className={cn('w-full rounded-md', i >= 7 ? 'bg-ac' : 'bg-ac/35')}
+              initial={{ height: 0 }} whileInView={{ height: `${Math.max(4, (d.athletes / max) * 100)}%` }} viewport={{ once: true }}
+              transition={{ duration: 0.6, delay: i * 0.03, ease: [0.22, 1, 0.36, 1] }} />
+            <span className="text-[9px] text-fa uppercase">{fmtDay(d.date, { weekday: 'narrow' })}</span>
+          </div>
+        ))}
+      </div>
+    </Card>
   )
 }
 

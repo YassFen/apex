@@ -137,14 +137,20 @@ export function HeroRings({ data, onLog, onGenerate }: { data: HeroData; onLog: 
   const lit = Math.round(fill * TICKS)
 
   return (
-    <section className="relative rounded-2xl bg-p px-4 pt-4 pb-5" aria-label="Tu estado">
-      <h3 className="text-[17px] font-medium leading-tight">Tu estado</h3>
+    <section data-tour="hero" className="relative px-0 pt-2 pb-5" aria-label="Tu estado">
+      {/* Background wash follows the tile's tone */}
+      <AnimatePresence initial={false}>
+        <motion.div key={page.glow} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.6 }}
+          className="absolute inset-0 -z-10" aria-hidden
+          style={{ background: `radial-gradient(closest-side at 50% 38%, rgb(var(${page.glow}) / 0.24), transparent)` }} />
+      </AnimatePresence>
+
       <button type="button" onClick={() => setEditing(true)} aria-label="Elegir qué mostrar"
-        className="absolute top-3 right-3 z-10 h-9 px-3 rounded-full bg-p2 text-sm font-medium flex items-center gap-1.5 active:scale-95 transition">
+        className="absolute top-1 right-0 z-10 h-9 px-3 rounded-full bg-p text-sm font-medium flex items-center gap-1.5 active:scale-95 transition">
         <PencilSimple size={15} /> Editar
       </button>
 
-      <motion.div className="relative mx-auto mt-3 size-[264px] touch-pan-y cursor-grab active:cursor-grabbing"
+      <motion.div className="relative mx-auto size-[264px] touch-pan-y cursor-grab active:cursor-grabbing"
         drag="x" dragConstraints={{ left: 0, right: 0 }} dragElastic={0.25}
         onDragEnd={(_, info) => { if (info.offset.x < -50) go(1); else if (info.offset.x > 50) go(-1) }}>
         <svg viewBox="0 0 220 220" className="absolute inset-0 w-full h-full" aria-hidden>
@@ -184,7 +190,7 @@ export function HeroRings({ data, onLog, onGenerate }: { data: HeroData; onLog: 
                 <TileIcon tile={page} className={page.kind === 'recovery' && page.group !== 'motor' ? 'h-9 w-6' : 'size-8'} />
               </motion.span>
               <div className={cn('font-bold tracking-tight max-w-full mt-1.5 leading-tight line-clamp-2 text-balance break-words', page.title.length > 16 ? 'text-xs' : 'text-[15px]')}>{page.title}</div>
-              <div className={cn('font-display leading-none tracking-tight tabular-nums mt-1 whitespace-nowrap',
+              <div className={cn('font-display leading-none font-bold tracking-tight tabular-nums mt-1 whitespace-nowrap',
                 `${page.number}${page.suffix}`.length > 7 ? 'text-[28px]' : `${page.number}${page.suffix}`.length > 5 ? 'text-[34px]' : 'text-[42px]')}>
                 <AnimatedNumber value={page.number} decimals={page.number % 1 ? 1 : 0} />
                 <span className="text-xl text-mu font-semibold">{page.suffix}</span>
@@ -207,11 +213,11 @@ export function HeroRings({ data, onLog, onGenerate }: { data: HeroData; onLog: 
 
       <div className="grid grid-cols-2 gap-3 max-w-md mx-auto">
         <motion.button type="button" whileTap={{ scale: 0.96 }} onClick={onLog}
-          className="h-12 rounded-full bg-t text-bg font-medium flex items-center justify-center gap-2">
+          className="h-[52px] rounded-2xl bg-t text-bg font-semibold flex items-center justify-center gap-2">
           <Plus size={18} weight="bold" aria-hidden /> Registrar
         </motion.button>
         <motion.button type="button" whileTap={{ scale: 0.96 }} onClick={onGenerate}
-          className="h-12 rounded-full bg-p2 text-t font-medium flex items-center justify-center gap-2">
+          className="h-[52px] rounded-2xl bg-ac text-onac font-semibold flex items-center justify-center gap-2 shadow-[0_10px_30px_-10px_rgb(var(--c-ac)/0.7)]">
           <Sparkle size={18} weight="fill" aria-hidden /> Generar WOD
         </motion.button>
       </div>
@@ -303,7 +309,7 @@ function TilePicker({ open, onClose, tiles, chosen, onChange }: {
         })}
       </div>
       <button type="button" onClick={onClose} disabled={mine.length === 0}
-        className="w-full h-[52px] mt-6 rounded-full bg-t text-bg font-semibold disabled:opacity-50">Listo</button>
+        className="w-full h-[52px] mt-6 rounded-full bg-ac text-onac font-semibold disabled:opacity-50">Listo</button>
     </Modal>
   )
 }

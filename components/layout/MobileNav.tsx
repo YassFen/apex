@@ -70,9 +70,9 @@ const ADMIN_ITEMS: Item[] = [
   { href: '/settings',        label: 'Configuración', short: 'Ajustes',   icon: Gear,              desc: 'Perfil, box, avisos y apariencia' },
 ]
 const DEFAULT_TABS: Record<ViewMode, string[]> = {
-  admin: ['/manage', '/manage/members', '/manage/schedule'],
-  athlete: ['/dashboard', '/wod', '/league'],
-  coach: ['/dashboard', '/coach/publish-wod', '/coach/athletes'],
+  admin: ['/manage', '/manage/members', '/manage/schedule', '/manage/coaches'],
+  athlete: ['/dashboard', '/wod', '/classes', '/prs'],
+  coach: ['/dashboard', '/coach/publish-wod', '/classes', '/coach/athletes'],
 }
 const tabsKey = (m: ViewMode) => `apex.tabs.${m}`
 
@@ -86,7 +86,6 @@ export function MobileNav({ profile }: { profile: Profile }) {
   const { go } = useModeSwitch()
   const [moreOpen, setMoreOpen] = useState(false)
   const [editing, setEditing] = useState(false)
-  const [quickOpen, setQuickOpen] = useState(false)
   const coach = viewMode === 'coach'
   const items = viewMode === 'admin' ? ADMIN_ITEMS : coach ? COACH_ITEMS : ATHLETE_ITEMS
   const [pinned, setPinned] = useState<string[]>(DEFAULT_TABS[viewMode])
@@ -94,9 +93,7 @@ export function MobileNav({ profile }: { profile: Profile }) {
   useEffect(() => {
     try {
       const v = JSON.parse(localStorage.getItem(tabsKey(viewMode)) ?? 'null')
-      // Three pinned tabs around the "+" (older saves had four: keep the first three).
-      const ok = Array.isArray(v) && v.length >= 3 && v.slice(0, 3).every((h: string) => items.some(i => i.href === h))
-      setPinned(ok ? v.slice(0, 3) : DEFAULT_TABS[viewMode])
+      setPinned(Array.isArray(v) && v.length === 4 && v.every((h: string) => items.some(i => i.href === h)) ? v : DEFAULT_TABS[viewMode])
     } catch { setPinned(DEFAULT_TABS[viewMode]) }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewMode])
@@ -106,7 +103,7 @@ export function MobileNav({ profile }: { profile: Profile }) {
   }
 
   // Close the sheet after navigating from it.
-  useEffect(() => { setMoreOpen(false); setQuickOpen(false) }, [pathname])
+  useEffect(() => { setMoreOpen(false) }, [pathname])
 
   const tabs = pinned.map(h => items.find(i => i.href === h)).filter((i): i is Item => !!i)
   const more = items.filter(i => !pinned.includes(i.href))
@@ -114,28 +111,21 @@ export function MobileNav({ profile }: { profile: Profile }) {
 
   return (
     <>
-      {/* Solid bar (MacroFactor style): two tabs, the big white "+" in the middle, one tab and Más. */}
       <nav aria-label="Navegación principal"
-        className="mf-bar fixed z-40 lg:hidden inset-x-0 bottom-0 pb-[env(safe-area-inset-bottom)]">
-        <div className="mx-auto max-w-[520px] h-[60px] flex items-stretch">
-          {tabs.slice(0, 2).map(item => <TabLink key={item.href} item={item} active={isActive(pathname, item.href)} />)}
-          <div className="flex-1 min-w-0 grid place-items-center">
-            <motion.button type="button" whileTap={{ scale: 0.9 }} onClick={() => { playSound('tap'); setQuickOpen(true) }}
-              aria-haspopup="dialog" aria-expanded={quickOpen} aria-label="Registrar algo" data-track="nav-plus"
-              className="size-[48px] rounded-full bg-t text-bg grid place-items-center shadow-e1">
-              <MorphIcon icon={quickOpen ? 'cross' : 'plus'} size={22} strokeWidth={2.2} />
-            </motion.button>
-          </div>
-          {tabs.slice(2, 3).map(item => <TabLink key={item.href} item={item} active={isActive(pathname, item.href)} />)}
+        className="fixed z-40 lg:hidden inset-x-0 bottom-[calc(10px+env(safe-area-inset-bottom))] px-3 pointer-events-none">
+        <div className="glass-bar pointer-events-auto mx-auto max-w-[460px] h-[64px] p-1.5 rounded-full flex items-stretch gap-0.5">
+          {tabs.map(item => (
+            <TabLink key={item.href} item={item} active={isActive(pathname, item.href)} />
+          ))}
           <button type="button" onClick={() => { playSound('tap'); setMoreOpen(true) }} aria-haspopup="dialog" aria-expanded={moreOpen} aria-label="Más"
-            className={cn('flex-1 min-w-0 flex flex-col items-center justify-center gap-1 transition-colors', moreActive || moreOpen ? 'text-t' : 'text-mu')}>
+            className={cn('relative isolate flex-1 min-w-0 rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors',
+              moreActive || moreOpen ? 'text-onac' : 'text-t/70')}>
+            {(moreActive || moreOpen) && <motion.span layoutId="tab-pill" transition={SPRING} className="absolute inset-0 -z-10 rounded-full bg-ac shadow-e1" aria-hidden />}
             <MorphIcon icon={moreOpen ? 'cross' : 'more'} size={22} strokeWidth={moreOpen ? 1.6 : 2.4} />
-            <span className={cn('text-[11px] leading-none', moreActive || moreOpen ? 'font-bold' : 'font-medium')}>Más</span>
+            <span className="text-[10px] font-semibold leading-none">Más</span>
           </button>
         </div>
       </nav>
-
-      <QuickSheet open={quickOpen} onClose={() => setQuickOpen(false)} mode={viewMode} />
 
       <Modal open={moreOpen} onClose={() => setMoreOpen(false)} title="Más" subtitle={profile.full_name}>
         {boxes.length > 1 && (
@@ -222,7 +212,7 @@ function TabBarEditor({ open, onClose, items, pinned, onChange, onReset }: {
     if (existing >= 0) [next[existing], next[slot]] = [next[slot], next[existing]] // swap
     else next[slot] = href
     onChange(next)
-    setSlot(s => (s + 1) % 3)
+    setSlot(s => (s + 1) % 4)
   }
 
   return (
@@ -230,7 +220,7 @@ function TabBarEditor({ open, onClose, items, pinned, onChange, onReset }: {
       subtitle="Toca un espacio y luego lo que quieres ahí.">
       {/* Live preview of the bar: tap a slot to fill it, drag a slot to move it */}
       <div className="rounded-full bg-p2 p-1.5 flex gap-1">
-        <Reorder.Group axis="x" values={pinned} onReorder={next => { onChange(next as string[]) }} className="flex flex-[3] gap-1 min-w-0">
+        <Reorder.Group axis="x" values={pinned} onReorder={next => { onChange(next as string[]) }} className="flex flex-[4] gap-1 min-w-0">
           {pinned.map((href, k) => {
             const it = byHref.get(href)
             if (!it) return null
@@ -271,7 +261,7 @@ function TabBarEditor({ open, onClose, items, pinned, onChange, onReset }: {
       <div className="grid grid-cols-[auto_1fr] gap-3 mt-6">
         <button type="button" onClick={onReset} aria-label="Restablecer barra"
           className="h-[52px] w-[52px] rounded-full ring-1 ring-inset ring-t/30 grid place-items-center"><ArrowCounterClockwise size={18} /></button>
-        <button type="button" onClick={onClose} className="h-[52px] rounded-full bg-t text-bg font-semibold">Listo</button>
+        <button type="button" onClick={onClose} className="h-[52px] rounded-full bg-ac text-onac font-semibold">Listo</button>
       </div>
     </Modal>
   )
@@ -281,81 +271,13 @@ function TabLink({ item, active }: { item: Item; active: boolean }) {
   const Icon = item.icon
   return (
     <Link href={item.href} aria-current={active ? 'page' : undefined} onClick={() => { if (!active) playSound('tap') }}
-      className={cn('flex-1 min-w-0 flex flex-col items-center justify-center gap-1 transition-colors', active ? 'text-t' : 'text-mu')}>
-      <Icon size={23} weight={active ? 'fill' : 'regular'} aria-hidden />
-      <span className={cn('text-[11px] leading-none whitespace-nowrap', active ? 'font-bold' : 'font-medium')}>{item.short}</span>
+      className={cn('relative isolate flex-1 min-w-0 rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors',
+        active ? 'text-onac' : 'text-t/70')}>
+      {active && <motion.span layoutId="tab-pill" transition={SPRING} className="absolute inset-0 -z-10 rounded-full bg-ac shadow-e1" aria-hidden />}
+      <motion.span animate={{ scale: active ? 1.06 : 1, y: active ? -0.5 : 0 }} transition={SPRING} className="grid place-items-center">
+        <Icon size={22} weight={active ? 'fill' : 'regular'} aria-hidden />
+      </motion.span>
+      <span className="text-[10px] font-semibold leading-none whitespace-nowrap">{item.short}</span>
     </Link>
-  )
-}
-
-/* ── "+" sheet: the things people log or start most, per mode (MacroFactor "Shortcuts") ── */
-
-type Quick = { href: string; label: string; icon: typeof Flame }
-const QUICK: Record<ViewMode, { grid: Quick[]; list: (Quick & { desc: string })[] }> = {
-  athlete: {
-    grid: [
-      { href: '/wod', label: 'Resultado', icon: Flame },
-      { href: '/prs', label: 'Récord', icon: TrendingUp },
-      { href: '/classes', label: 'Reservar', icon: CalendarCheck },
-      { href: '/timer', label: 'Timer', icon: Timer },
-    ],
-    list: [
-      { href: '/benchmarks', label: 'Registrar un benchmark', desc: 'Fran, Grace, Murph…', icon: Trophy },
-      { href: '/challenges', label: 'Sumar a un reto', desc: 'Los desafíos de tu box', icon: Flag },
-      { href: '/calc', label: 'Calcular porcentajes', desc: 'Tu 1RM, % y discos', icon: Calculator },
-    ],
-  },
-  coach: {
-    grid: [
-      { href: '/coach/publish-wod', label: 'WOD', icon: Flame },
-      { href: '/classes', label: 'Asistencia', icon: CalendarCheck },
-      { href: '/announcements', label: 'Aviso', icon: Megaphone },
-      { href: '/timer', label: 'Timer', icon: Timer },
-    ],
-    list: [
-      { href: '/coach/library', label: 'Reutilizar un WOD', desc: 'Desde la biblioteca de WODs', icon: Books },
-      { href: '/calendar/event/new', label: 'Nueva competencia', desc: 'Un evento para el box', icon: Medal },
-      { href: '/coach/wod-live', label: 'Ver el WOD en vivo', desc: 'Quién ya registró', icon: Activity },
-    ],
-  },
-  admin: {
-    grid: [
-      { href: '/manage/members', label: 'Persona', icon: Users },
-      { href: '/manage/plans', label: 'Plan', icon: Ticket },
-      { href: '/manage/schedule', label: 'Clase', icon: CalendarDays },
-      { href: '/announcements', label: 'Aviso', icon: Megaphone },
-    ],
-    list: [
-      { href: '/manage/banners', label: 'Nuevo banner', desc: 'Tarjeta destacada en el inicio', icon: RectangleDashed },
-      { href: '/manage/coaches', label: 'Reemplazar a un coach', desc: 'Horas y avisos de los coaches', icon: ChalkboardTeacher },
-    ],
-  },
-}
-
-function QuickSheet({ open, onClose, mode }: { open: boolean; onClose: () => void; mode: ViewMode }) {
-  const q = QUICK[mode]
-  return (
-    <Modal open={open} onClose={onClose} title="Atajos">
-      <div className="grid grid-cols-4 gap-2">
-        {q.grid.map(it => (
-          <Link key={it.href} href={it.href} className="flex flex-col items-center gap-2 py-1">
-            <span className="size-14 rounded-full bg-p2 grid place-items-center text-t"><it.icon size={24} weight="fill" aria-hidden /></span>
-            <span className="text-xs font-medium text-center leading-tight">{it.label}</span>
-          </Link>
-        ))}
-      </div>
-      <nav aria-label="Más atajos" className="mt-5 flex flex-col">
-        {q.list.map((it, i) => (
-          <Link key={it.href} href={it.href} className={cn('flex items-center gap-4 py-3.5', i > 0 && 'border-t border-[var(--ln)]')}>
-            <it.icon size={22} className="text-t flex-shrink-0" aria-hidden />
-            <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-medium">{it.label}</span>
-              <span className="block text-xs text-mu">{it.desc}</span>
-            </span>
-            <ChevronRight size={16} className="text-fa" aria-hidden />
-          </Link>
-        ))}
-      </nav>
-    </Modal>
   )
 }

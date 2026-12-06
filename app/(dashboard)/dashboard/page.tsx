@@ -7,14 +7,10 @@ import { eventReadiness, type EventCategory, type PrLite } from '@/lib/utils/rea
 import type { NextEvent } from '@/components/calendar/NextEventCard'
 import type { CoachActivity } from '@/components/coach/CoachDashboard'
 import { loadChallenges } from '@/lib/utils/challenges'
-import { buildSessions, hasStarted, weekStart, attended } from '@/lib/utils/schedule'
-import type { ClassSlot, ClassOverride, ClassBooking } from '@/lib/types/database'
 import { redirect } from 'next/navigation'
 import { DashboardDispatcher } from '@/components/layout/DashboardDispatcher'
 import { pickCoachBox } from '@/lib/utils/coach-boxes'
 import type { Banner } from '@/lib/utils/banners'
-import type { Progress } from '@/lib/utils/progress'
-import { HomeExtrasProvider } from '@/components/home/HomeExtras'
 import type { Profile, Box, Movement } from '@/lib/types/database'
 
 export default async function DashboardPage() {
@@ -85,46 +81,6 @@ export default async function DashboardPage() {
         .filter(m => m.last ? daysBetween(m.last, today) >= 14 : daysBetween(m.joinedAt.slice(0, 10), today) >= 14)
         .map(m => ({ id: m.id, name: m.name, avatar: m.avatar, days: m.last ? daysBetween(m.last, today) : null }))
         .sort((a, b) => (b.days ?? 99) - (a.days ?? 99))
-
-      // Home extras: published-WOD habit, this week's classes and attendance, records logged by the box.
-      const wkStart = weekStart(today), wkEnd = addDaysISO(wkStart, 6)
-      const wodDates = new Set(wodList.map(w => w.scheduled_for as string))
-      coachActivity.wodDays = Array.from({ length: 30 }, (_, k) => wodDates.has(addDaysISO(today, k - 29)))
-      const weekIds = new Set<string>()
-      for (const r of results) { const d = dayOf.get(r.daily_wod_id) ?? ''; if (d >= wkStart && d <= today) weekIds.add(r.user_id) }
-      const memberIds = allMembers.map(m => m.id)
-      const [slotsRes, ovRes, bkRes, recRes] = await Promise.all([
-        supabase.from('class_slots').select('*').eq('box_id', coachBox.id),
-        supabase.from('class_overrides').select('*').eq('box_id', coachBox.id).gte('class_date', wkStart).lte('class_date', wkEnd),
-        supabase.from('class_bookings').select('slot_id, class_date, user_id, status').eq('box_id', coachBox.id).gte('class_date', wkStart).lte('class_date', wkEnd).neq('status', 'cancelled'),
-        memberIds.length
-          ? supabase.from('pr_records').select('user_id, recorded_at').in('user_id', memberIds).gte('recorded_at', `${addDaysISO(today, -41)}T00:00:00`)
-          : Promise.resolve({ data: [] as any[], error: null }),
-      ])
-      coachActivity.weekAthletes = weekIds.size
-      if (!slotsRes.error) {
-        const bookings = (bkRes.error ? [] : bkRes.data ?? []) as Pick<ClassBooking, 'slot_id' | 'class_date' | 'status'>[]
-        const sessions = buildSessions((slotsRes.data ?? []) as ClassSlot[], (ovRes.error ? [] : ovRes.data ?? []) as ClassOverride[], bookings, wkStart, wkEnd, today)
-          .filter(s => !s.cancelled)
-        const todays = sessions.filter(s => s.date === today)
-        const came = new Set(((bkRes.error ? [] : bkRes.data ?? []) as any[]).filter(b => attended(b, today) && memberIds.includes(b.user_id)).map(b => b.user_id as string))
-        coachActivity.classes = {
-          todayTotal: todays.length, todayDone: todays.filter(s => hasStarted(s, today)).length,
-          weekTotal: sessions.length, weekDone: sessions.filter(s => hasStarted(s, today)).length, weekAttended: came.size,
-        }
-      }
-      if (!recRes.error) {
-        const rows = (recRes.data ?? []) as any[]
-        const weekly = Array.from({ length: 6 }, () => 0)
-        let last30 = 0
-        for (const r of rows) {
-          const ago = daysBetween(String(r.recorded_at).slice(0, 10), today)
-          if (ago < 0 || ago > 41) continue
-          weekly[5 - Math.floor(ago / 7)]++
-          if (ago <= 29) last30++
-        }
-        coachActivity.records = { last30, weekly }
-      }
     }
   }
 
@@ -161,19 +117,12 @@ export default async function DashboardPage() {
 
   // Muscle recovery inputs (last 10 days): WOD movements I did, my own logs and lifts.
   const since10 = new Date(Date.now() - 10 * 86_400_000).toISOString()
-  const [{ data: recentRes }, logsRes, goalsRes, bookingsRes, progRes] = await Promise.all([
+  const [{ data: recentRes }, logsRes, goalsRes] = await Promise.all([
     supabase.from('wod_results').select('recorded_at, daily_wods(movements)').eq('user_id', user.id).gte('recorded_at', since10),
     supabase.from('personal_logs').select('id, logged_on, movement, sets, reps, distance_m, load_lb, created_at')
       .eq('user_id', user.id).gte('logged_on', addDaysISO(todayISO(), -120)).order('logged_on', { ascending: false }),
     supabase.from('goals').select('id, movement, target, unit, period, starts_on').eq('user_id', user.id).eq('archived', false),
-    // Classes I booked or attended in the last ~5 weeks (hero, attendance card, habits). Hidden until 010 exists.
-    supabase.from('class_bookings').select('class_date').eq('user_id', user.id).in('status', ['booked', 'attended'])
-      .gte('class_date', addDaysISO(todayISO(), -34)).lte('class_date', todayISO()).limit(200),
-    // XP, streak and league in one round trip; may be missing on the real DB.
-    supabase.rpc('my_progress'),
   ])
-  const classDates = bookingsRes.error ? [] : ((bookingsRes.data ?? []) as any[]).map(b => b.class_date as string)
-  const progress = progRes.error || !progRes.data ? null : (progRes.data as Progress)
   const logs = (logsRes.error ? [] : logsRes.data ?? []) as any[]
   const hits: Hit[] = [
     ...((recentRes ?? []) as any[]).flatMap(r => ((r.daily_wods?.movements ?? []) as any[]).map(m => ({ at: r.recorded_at, movement: String(m.name ?? '') }))),
@@ -242,7 +191,6 @@ export default async function DashboardPage() {
   const allMovements = (rawMovs ?? []) as Movement[]
 
   return (
-    <HomeExtrasProvider value={{ classDates, progress }}>
     <DashboardDispatcher
       profile={profile}
       coachBox={coachBox}
@@ -264,6 +212,5 @@ export default async function DashboardPage() {
       goalsMissing={!!goalsRes.error}
       banners={banners}
     />
-    </HomeExtrasProvider>
   )
 }
