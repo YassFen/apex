@@ -1,6 +1,6 @@
 'use client'
 // The athlete's progress: league, XP, streak, squads (duplas / cuartetos), app challenges and rankings.
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Topbar } from '@/components/layout/Topbar'
 import { Card } from '@/components/ui/Card'
@@ -8,8 +8,12 @@ import { Modal } from '@/components/ui/Modal'
 import { Switch } from '@/components/ui/Switch'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
-import { Avatar, Chips } from '@/components/manage/ui'
-import { Flame, Lightning, Trophy, UsersThree, Target, Plus, Check, Share2, CaretDown, ShieldStar, Warning } from '@/components/ui/icons'
+import { Avatar } from '@/components/manage/ui'
+import { BodyFigure } from '@/components/home/BodyFigure'
+import { InfoCard, ListGroup, SectionHeader } from '@/components/ui/kit'
+import { Segmented } from '@/components/ui/motion'
+import { MUSCLE_LABEL, guideFor, type Hit, type MuscleGroup } from '@/lib/utils/movement-guide'
+import { Flame, UsersThree, Target, Plus, Check, Share2, ShieldStar, Warning } from '@/components/ui/icons'
 import { createClient } from '@/lib/supabase/client'
 import { friendlyError } from '@/lib/utils/errors'
 import { addDaysISO, formatDateOnly } from '@/lib/utils/dates'
@@ -23,8 +27,8 @@ import type { Profile } from '@/lib/types/database'
 type Scope = 'week' | 'all' | 'global'
 const inputCls = 'w-full h-12 px-4 rounded-xl bg-p2 text-t text-base sm:text-sm outline-none ring-1 ring-inset ring-transparent focus:ring-ac/60'
 
-export function LeagueView({ profile, progress, box, ranking, today }: {
-  profile: Profile; progress: Progress | null; box: { id: string; name: string } | null; ranking: RankRow[]; today: string
+export function LeagueView({ profile, progress, box, ranking, today, hits }: {
+  profile: Profile; progress: Progress | null; box: { id: string; name: string } | null; ranking: RankRow[]; today: string; hits: Hit[]
 }) {
   if (!progress) {
     return (
@@ -39,22 +43,22 @@ export function LeagueView({ profile, progress, box, ranking, today }: {
       </>
     )
   }
-  return <Loaded profile={profile} progress={progress} box={box} ranking={ranking} today={today} />
+  return <Loaded profile={profile} progress={progress} box={box} ranking={ranking} today={today} hits={hits} />
 }
 
-function Loaded({ profile, progress, box, ranking, today }: {
-  profile: Profile; progress: Progress; box: { id: string; name: string } | null; ranking: RankRow[]; today: string
+function Loaded({ profile, progress, box, ranking, today, hits }: {
+  profile: Profile; progress: Progress; box: { id: string; name: string } | null; ranking: RankRow[]; today: string; hits: Hit[]
 }) {
   const router = useRouter()
   const { fire } = useToast()
   const { league, next, pct, toNext } = leagueFor(progress.total)
   const [isPublic, setIsPublic] = useState(progress.public)
-  const [rules, setRules] = useState(false)
   const [scope, setScope] = useState<Scope>(box ? 'week' : 'global')
   const [rows, setRows] = useState<Record<string, RankRow[]>>({ [box ? 'week' : 'global']: ranking })
   const [loadingRank, setLoadingRank] = useState(false)
   const [sheet, setSheet] = useState<null | 'create' | 'join'>(null)
 
+  const muscles = useMemo(() => muscleCounts(hits), [hits])
   const days = new Set(progress.days)
   const last28 = Array.from({ length: 28 }, (_, i) => addDaysISO(today, i - 27))
 
@@ -82,71 +86,71 @@ function Loaded({ profile, progress, box, ranking, today }: {
     <>
       <Topbar title="Liga" profile={profile} />
       <div className="p-4 lg:p-6 grid grid-cols-1 gap-4 max-w-2xl w-full pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-6">
-        {/* League */}
-        <Card className="flex flex-col gap-4">
+        {/* Hero band: shield + XP progress */}
+        <section className="rounded-2xl bg-p p-4 flex flex-col gap-4">
           <div className="flex items-center gap-4">
             <span className={cn('size-16 rounded-2xl grid place-items-center flex-shrink-0 animate-pop', league.ring, league.tone)}>
               <ShieldStar size={36} weight="fill" aria-hidden />
             </span>
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-mu">Tu liga</div>
-              <div className={cn('font-display text-3xl font-bold tracking-tight leading-none', league.tone)}>{league.name}</div>
-              <div className="text-sm text-mu mt-1 tabular-nums">{progress.total.toLocaleString('es-CL')} XP en total</div>
+              <div className="text-sm text-mu">Tu liga</div>
+              <div className={cn('text-[30px] font-semibold tracking-tight leading-none', league.tone)}>{league.name}</div>
+              <div className="text-sm text-mu mt-1.5 tabular-nums"><span className="text-t text-[17px]">{progress.total.toLocaleString('es-CL')}</span> XP en total</div>
             </div>
           </div>
           <div>
-            <div className="h-2.5 rounded-full bg-p3 overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Avance a la próxima liga">
-              <div className="h-full rounded-full bg-ac transition-[width] duration-700 ease-out" style={{ width: `${pct}%` }} />
+            <div className="h-2 rounded-full bg-p3 overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Avance a la próxima liga">
+              <div className="h-full rounded-full bg-t transition-[width] duration-700 ease-out" style={{ width: `${pct}%` }} />
             </div>
-            <div className="text-xs text-mu mt-1.5">
-              {next ? <>Te faltan <span className="text-t font-semibold tabular-nums">{toNext.toLocaleString('es-CL')} XP</span> para {next.name}</> : 'Estás en la liga más alta.'}
+            <div className="text-sm text-mu mt-2">
+              {next ? <>Te faltan <span className="text-t tabular-nums">{toNext.toLocaleString('es-CL')} XP</span> para {next.name}</> : 'Estás en la liga más alta.'}
             </div>
           </div>
           <div className="flex gap-1.5">
             {LEAGUES.map(l => (
-              <div key={l.key} className={cn('flex-1 min-w-0 rounded-lg py-1.5 text-center text-[11px] font-semibold truncate', l.key === league.key ? cn(l.ring, l.tone) : progress.total >= l.min ? 'bg-p2 text-mu' : 'bg-p2 text-fa')}>{l.name}</div>
+              <div key={l.key} className={cn('flex-1 min-w-0 rounded-lg py-1.5 text-center text-[11px] font-medium truncate', l.key === league.key ? cn(l.ring, l.tone) : progress.total >= l.min ? 'bg-p2 text-mu' : 'bg-p2 text-fa')}>{l.name}</div>
             ))}
           </div>
-        </Card>
+        </section>
 
-        {/* Streak + today */}
-        <div className="grid grid-cols-3 gap-3">
-          <Tile icon={<Flame size={18} weight="fill" aria-hidden />} tone="text-or" value={progress.streak} label={progress.streak === 1 ? 'día de racha' : 'días de racha'} />
-          <Tile icon={<Lightning size={18} weight="fill" aria-hidden />} tone="text-ac" value={progress.week} label="XP esta semana" />
-          <Tile icon={<Trophy size={18} weight="fill" aria-hidden />} tone="text-pu" value={progress.best_streak} label="mejor racha" />
-        </div>
+        {/* Three rings */}
+        <section className="rounded-2xl bg-p px-3 py-5 grid grid-cols-3 gap-2" aria-label="Resumen de la semana">
+          <Ring value={progress.streak} fraction={Math.min(1, progress.streak / 7)} tone="text-or" label={progress.streak === 1 ? 'día de racha' : 'días de racha'} />
+          <Ring value={progress.week} fraction={Math.min(1, progress.week / 150)} tone="text-ac" label="XP esta semana" big />
+          <Ring value={progress.best_streak} fraction={progress.best_streak > 0 ? Math.min(1, progress.streak / progress.best_streak) : 0} tone="text-pu" label="mejor racha" />
+        </section>
 
-        <Card className="flex flex-col gap-3">
+        <section className="rounded-2xl bg-p p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-xs font-semibold text-mu">Últimas 4 semanas</h2>
-            <span className={cn('text-xs font-semibold', progress.trained_today ? 'text-gr' : 'text-or')}>
+            <h2 className="text-[17px] font-medium">Últimas 4 semanas</h2>
+            <span className={cn('text-xs text-right', progress.trained_today ? 'text-gr' : 'text-or')}>
               {progress.trained_today ? `Hoy sumaste ${progress.today} XP` : progress.streak > 0 ? 'Entrena hoy o mañana para seguir la racha' : 'Entrena hoy y empieza tu racha'}
             </span>
           </div>
           <div className="grid grid-cols-7 gap-1.5" aria-label="Días entrenados">
             {last28.map(d => (
               <div key={d} title={formatDateOnly(d, { day: 'numeric', month: 'short' })}
-                className={cn('h-7 rounded-md grid place-items-center text-[10px] tabular-nums', days.has(d) ? 'bg-ac text-onac font-bold' : d === today ? 'bg-p3 text-t ring-1 ring-inset ring-ac/50' : 'bg-p2 text-fa')}>
+                className={cn('h-7 rounded-md grid place-items-center text-[10px] tabular-nums', days.has(d) ? 'bg-gr text-bg font-medium' : d === today ? 'bg-p3 text-t' : 'bg-p2 text-fa')}>
                 {Number(d.slice(8))}
               </div>
             ))}
           </div>
           <p className="text-xs text-fa text-pretty">Un día de descanso no corta la racha. Dos seguidos, sí.</p>
-        </Card>
+        </section>
 
         {/* Squads */}
-        <section className="flex flex-col gap-3">
+        <section className="flex flex-col gap-3 mt-2">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="font-display text-lg font-bold tracking-tight">Duplas y cuartetos</h2>
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setSheet('join')} className="h-9 px-3.5 rounded-full bg-p text-xs font-semibold text-mu">Tengo un código</button>
-              <button type="button" onClick={() => setSheet('create')} className="h-9 px-3.5 rounded-full bg-ac text-onac text-xs font-bold flex items-center gap-1"><Plus size={14} weight="bold" aria-hidden /> Crear</button>
+            <SectionHeader title="Duplas y cuartetos" />
+            <div className="flex gap-2 flex-shrink-0">
+              <button type="button" onClick={() => setSheet('join')} className="h-9 px-3.5 rounded-full bg-p2 text-xs font-medium text-t/90">Tengo un código</button>
+              <button type="button" onClick={() => setSheet('create')} className="h-9 px-3.5 rounded-full bg-t text-bg text-xs font-bold flex items-center gap-1"><Plus size={14} weight="bold" aria-hidden /> Crear</button>
             </div>
           </div>
           {progress.squads.length === 0 && (
-            <Card className="flex items-start gap-3">
-              <span className="size-11 rounded-2xl bg-bl/15 text-bl grid place-items-center flex-shrink-0"><UsersThree size={24} weight="duotone" aria-hidden /></span>
-              <p className="text-sm text-mu text-pretty">Arma una dupla o un cuarteto. Cada día que <span className="text-t font-semibold">todos</span> entrenan, la racha del equipo crece y cada uno gana 15 XP extra.</p>
+            <Card className="flex items-start gap-3 rounded-2xl">
+              <UsersThree size={24} className="text-t/80 flex-shrink-0" aria-hidden />
+              <p className="text-sm text-mu text-pretty">Arma una dupla o un cuarteto. Cada día que <span className="text-t">todos</span> entrenan, la racha del equipo crece y cada uno gana 15 XP extra.</p>
             </Card>
           )}
           {progress.squads.map(s => <SquadCard key={s.id} squad={s} me={profile.id} onChanged={() => router.refresh()} />)}
@@ -154,43 +158,67 @@ function Loaded({ profile, progress, box, ranking, today }: {
 
         {/* App challenges */}
         {progress.challenges.length > 0 && (
-          <section className="flex flex-col gap-3">
-            <h2 className="font-display text-lg font-bold tracking-tight">Retos de APEX</h2>
+          <section className="flex flex-col gap-3 mt-2">
+            <SectionHeader title="Retos de APEX" />
             {progress.challenges.map(c => <ChallengeCard key={c.id} c={c} today={today} />)}
           </section>
         )}
 
+        {/* Muscles worked (last 7 days) */}
+        <section className="flex flex-col gap-3 mt-2">
+          <SectionHeader title="Músculos trabajados" />
+          <p className="text-sm text-mu px-1 -mt-1">Según los ejercicios de los WODs que registraste en los últimos 7 días.</p>
+          {muscles.total === 0
+            ? <Card className="rounded-2xl text-sm text-mu">Registra un WOD y aquí verás qué músculos trabajaste.</Card>
+            : (
+              <>
+                <div className="rounded-2xl bg-p p-4 flex justify-center">
+                  <HeatFigure counts={muscles.counts} max={muscles.max} className="h-56 w-auto" />
+                </div>
+                <ListGroup>
+                  {muscles.rows.map(r => (
+                    <div key={r.group} className="flex items-center gap-4 px-4 min-h-[60px]">
+                      <BodyFigure group={r.group} className={cn('h-11 w-7 flex-shrink-0', r.n > 0 ? 'text-bl' : 'text-fa')} />
+                      <span className="min-w-0 flex-1 text-[16px] truncate">{MUSCLE_LABEL[r.group]}</span>
+                      <span className="text-sm text-mu flex-shrink-0 tabular-nums">{r.n} {r.n === 1 ? 'ejercicio' : 'ejercicios'}</span>
+                    </div>
+                  ))}
+                </ListGroup>
+              </>
+            )}
+        </section>
+
         {/* Ranking */}
-        <section className="flex flex-col gap-3">
-          <h2 className="font-display text-lg font-bold tracking-tight">Ranking</h2>
-          <Chips<Scope> label="Ranking" value={scope} onChange={pickScope}
-            options={[...(box ? [{ key: 'week' as const, label: 'Mi box · semana' }, { key: 'all' as const, label: 'Mi box · total' }] : []), { key: 'global' as const, label: 'Todos · semana' }]} />
-          <Card padding={false} className="overflow-hidden">
+        <section className="flex flex-col gap-3 mt-2">
+          <SectionHeader title="Ranking" />
+          <Segmented<Scope> id="rank-scope" size="sm" value={scope} onChange={pickScope}
+            options={[...(box ? [['week', 'Mi box · semana'] as const, ['all', 'Mi box · total'] as const] : []), ['global', 'Todos · semana'] as const]} />
+          <div className="rounded-2xl bg-p overflow-hidden">
             {loadingRank && <div className="p-4 flex flex-col gap-2"><div className="skeleton h-10 rounded-xl" /><div className="skeleton h-10 rounded-xl" /><div className="skeleton h-10 rounded-xl" /></div>}
             {!loadingRank && list.length === 0 && <p className="p-5 text-sm text-mu">Todavía nadie sumó puntos aquí. Registra tu entreno y abre el marcador.</p>}
             {!loadingRank && list.length > 0 && (
-              <ol>
+              <ol className="divide-y divide-[var(--ln)]">
                 {list.map((r, i) => {
                   const mine = r.user_id === profile.id
                   const lg = leagueFor(Number(r.total)).league
                   return (
-                    <li key={r.user_id} className={cn('flex items-center gap-3 px-4 py-3', mine && 'bg-ac/10', i > 0 && 'border-t border-[var(--ln)]')}>
-                      <span className={cn('w-6 text-center font-display font-bold tabular-nums', i < 3 ? 'text-ac' : 'text-fa')}>{i + 1}</span>
+                    <li key={r.user_id} className={cn('flex items-center gap-3 px-4 py-3', mine && 'bg-p2')}>
+                      <span className={cn('w-6 text-center tabular-nums', i < 3 ? 'text-t font-semibold' : 'text-fa')}>{i + 1}</span>
                       <Avatar name={r.full_name} src={r.avatar_url} size={36} />
                       <div className="min-w-0 flex-1">
-                        <div className="text-sm font-semibold truncate">{mine ? 'Tú' : r.full_name}</div>
-                        <div className={cn('text-[11px] font-semibold', lg.tone)}>{lg.name}</div>
+                        <div className="text-[15px] truncate">{mine ? 'Tú' : r.full_name}</div>
+                        <div className={cn('text-[11px]', lg.tone)}>{lg.name}</div>
                       </div>
-                      <span className="font-display font-bold tabular-nums">{Number(scope === 'all' ? r.total : r.xp).toLocaleString('es-CL')}<span className="text-xs text-fa font-sans font-normal"> XP</span></span>
+                      <span className="tabular-nums text-[17px]">{Number(scope === 'all' ? r.total : r.xp).toLocaleString('es-CL')}<span className="text-xs text-mu"> XP</span></span>
                     </li>
                   )
                 })}
               </ol>
             )}
-          </Card>
+          </div>
           <label className="flex items-center gap-3 p-4 rounded-2xl bg-p">
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold">Aparecer en los rankings</div>
+              <div className="text-[16px]">Aparecer en los rankings</div>
               <div className="text-xs text-mu text-pretty">{isPublic ? 'Los demás ven tu liga y tus puntos.' : 'Tu liga es privada: solo tú la ves. Sigues sumando igual.'}</div>
             </div>
             <Switch checked={isPublic} onChange={togglePublic} label="Aparecer en los rankings" />
@@ -198,34 +226,28 @@ function Loaded({ profile, progress, box, ranking, today }: {
         </section>
 
         {/* How XP works */}
-        <Card padding={false}>
-          <button type="button" onClick={() => setRules(v => !v)} aria-expanded={rules} className="w-full flex items-center justify-between gap-3 p-4 text-left">
-            <span className="text-sm font-semibold">Cómo se gana experiencia</span>
-            <CaretDown size={16} className={cn('text-mu transition-transform duration-200', rules && 'rotate-180')} aria-hidden />
-          </button>
-          {rules && (
-            <ul className="px-4 pb-4 flex flex-col gap-2 animate-fade-up">
-              {XP_RULES.map(r => (
-                <li key={r.kind} className="flex items-center justify-between gap-3 text-sm">
-                  <span className="text-mu text-pretty">{r.label}</span>
-                  <span className="font-semibold tabular-nums flex-shrink-0 text-ac">{r.points}</span>
-                </li>
-              ))}
-              <li className="text-xs text-fa text-pretty pt-1">La constancia es lo que más suma: las rachas largas dan los bonus más grandes. Los récords cuentan hasta 3 por día, y lo que registres con más de 7 días de atraso no suma.</li>
-            </ul>
-          )}
-        </Card>
+        <InfoCard title="¿Cómo se gana experiencia?">
+          <ul className="flex flex-col gap-2 mt-1">
+            {XP_RULES.map(r => (
+              <li key={r.kind} className="flex items-start justify-between gap-3">
+                <span className="text-pretty">{r.label}</span>
+                <span className="tabular-nums flex-shrink-0 text-t">{r.points}</span>
+              </li>
+            ))}
+            <li className="text-xs text-t/60 text-pretty pt-1">La constancia es lo que más suma: las rachas largas dan los bonus más grandes. Los récords cuentan hasta 3 por día, y lo que registres con más de 7 días de atraso no suma.</li>
+          </ul>
+        </InfoCard>
 
         {/* Recent */}
         {progress.recent.length > 0 && (
-          <section className="flex flex-col gap-2">
-            <h2 className="text-xs font-semibold text-mu">Lo último que sumaste</h2>
-            <ul className="rounded-[20px] bg-p overflow-hidden">
+          <section className="flex flex-col gap-3 mt-2">
+            <SectionHeader title="Lo último que sumaste" />
+            <ul className="rounded-2xl bg-p overflow-hidden divide-y divide-[var(--ln)]">
               {progress.recent.slice(0, 10).map((e, i) => (
-                <li key={i} className={cn('flex items-center justify-between gap-3 px-4 py-3 text-sm', i > 0 && 'border-t border-[var(--ln)]')}>
+                <li key={i} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                   <span className="min-w-0 truncate">{KIND_LABEL[e.kind] ?? e.kind}</span>
                   <span className="text-xs text-fa flex-shrink-0">{formatDateOnly(e.day, { day: 'numeric', month: 'short' })}</span>
-                  <span className="font-semibold tabular-nums text-ac flex-shrink-0 w-14 text-right">+{e.points}</span>
+                  <span className="tabular-nums text-t flex-shrink-0 w-14 text-right">+{e.points}</span>
                 </li>
               ))}
             </ul>
@@ -238,12 +260,52 @@ function Loaded({ profile, progress, box, ranking, today }: {
   )
 }
 
-function Tile({ icon, tone, value, label }: { icon: React.ReactNode; tone: string; value: number; label: string }) {
+function Ring({ value, fraction, tone, label, big }: { value: number; fraction: number; tone: string; label: string; big?: boolean }) {
+  const R = 40, C = 2 * Math.PI * R
   return (
-    <Card padding={false} className="p-4 min-w-0">
-      <div className={cn('flex items-center gap-1.5', tone)}>{icon}<span className="font-display text-3xl font-bold tabular-nums leading-none tracking-tight">{value.toLocaleString('es-CL')}</span></div>
-      <div className="text-xs text-mu mt-1.5 leading-tight">{label}</div>
-    </Card>
+    <div className="flex flex-col items-center gap-2 min-w-0">
+      <div className={cn('relative aspect-square w-full', big ? 'max-w-[116px]' : 'max-w-[96px]', tone)}>
+        <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden>
+          <circle cx="50" cy="50" r={R} fill="none" strokeWidth="8" className="stroke-t/10" />
+          {fraction > 0 && <circle cx="50" cy="50" r={R} fill="none" stroke="currentColor" strokeWidth="8" strokeLinecap="round"
+            strokeDasharray={`${fraction * C} ${C}`} className="transition-[stroke-dasharray] duration-700 ease-out" />}
+        </svg>
+        <span className="absolute inset-0 grid place-items-center text-t tabular-nums text-[26px] leading-none">{value.toLocaleString('es-CL')}</span>
+      </div>
+      <div className="text-xs text-mu text-center leading-tight">{label}</div>
+    </div>
+  )
+}
+
+/** How many movements of the last 7 days hit each muscle group. */
+function muscleCounts(hits: Hit[]) {
+  const counts: Record<MuscleGroup, number> = { piernas: 0, espalda: 0, pecho: 0, hombros: 0, brazos: 0, core: 0, motor: 0 }
+  for (const h of hits) for (const g of guideFor(h.movement).muscles) counts[g] += 1
+  const rows = (Object.keys(counts) as MuscleGroup[]).map(group => ({ group, n: counts[group] })).sort((a, b) => b.n - a.n)
+  const max = Math.max(0, ...rows.map(r => r.n))
+  return { counts, rows, max, total: rows.reduce((s, r) => s + r.n, 0) }
+}
+
+/** Front-view silhouette; each muscle group gets more opaque the more it was worked. */
+function HeatFigure({ counts, max, className }: { counts: Record<MuscleGroup, number>; max: number; className?: string }) {
+  const part = (g: MuscleGroup) => counts[g] > 0 && max > 0
+    ? { className: 'fill-bl', style: { fillOpacity: 0.3 + 0.7 * (counts[g] / max) } }
+    : { className: 'fill-t/15', style: undefined }
+  return (
+    <svg viewBox="0 0 60 100" className={className} role="img" aria-label="Mapa de músculos trabajados">
+      <circle cx="30" cy="9" r="7" className="fill-t/15" />
+      <ellipse cx="17" cy="24" rx="6" ry="5" {...part('hombros')} />
+      <ellipse cx="43" cy="24" rx="6" ry="5" {...part('hombros')} />
+      <path d="M18 27 L22 27 L24 46 L20 44 Z" {...part('espalda')} />
+      <path d="M42 27 L38 27 L36 46 L40 44 Z" {...part('espalda')} />
+      <rect x="21" y="19" width="18" height="13" rx="5" {...part('pecho')} />
+      <rect x="23" y="33" width="14" height="17" rx="4" {...part('core')} />
+      <rect x="8" y="28" width="6" height="25" rx="3" {...part('brazos')} />
+      <rect x="46" y="28" width="6" height="25" rx="3" {...part('brazos')} />
+      <rect x="21" y="52" width="8" height="44" rx="4" {...part('piernas')} />
+      <rect x="31" y="52" width="8" height="44" rx="4" {...part('piernas')} />
+      {counts.motor > 0 && <path d="M30 31 C26 27 21 30 24 34 L30 39 L36 34 C39 30 34 27 30 31 Z" className="fill-rd" style={{ fillOpacity: 0.3 + 0.7 * (counts.motor / Math.max(1, max)) }} />}
+    </svg>
   )
 }
 
@@ -257,10 +319,10 @@ function ChallengeCard({ c, today }: { c: ChallengeInfo; today: string }) {
           {c.done ? <Check size={22} weight="bold" aria-hidden /> : <Target size={22} weight="duotone" aria-hidden />}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="font-semibold text-pretty">{c.title}</div>
+          <div className="text-[16px] text-pretty">{c.title}</div>
           {c.description && <div className="text-sm text-mu text-pretty">{c.description}</div>}
         </div>
-        <span className="text-xs font-bold text-ac flex-shrink-0 tabular-nums">+{c.reward} XP</span>
+        <span className="text-sm text-t flex-shrink-0 tabular-nums">+{c.reward} XP</span>
       </div>
       <div>
         <div className="h-2 rounded-full bg-p3 overflow-hidden"><div className={cn('h-full rounded-full transition-[width] duration-700 ease-out', c.done ? 'bg-gr' : 'bg-pu')} style={{ width: `${pct}%` }} /></div>
@@ -297,10 +359,10 @@ function SquadCard({ squad, me, onChanged }: { squad: SquadInfo; me: string; onC
     <Card className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
-          <div className="font-semibold truncate">{squad.name}</div>
+          <div className="text-[17px] font-medium truncate">{squad.name}</div>
           <div className="text-xs text-mu">{squad.size === 2 ? 'Dupla' : 'Cuarteto'} · mejor racha {squad.best}</div>
         </div>
-        <div className="flex items-center gap-1 text-or flex-shrink-0"><Flame size={18} weight="fill" aria-hidden /><span className="font-display text-2xl font-bold tabular-nums leading-none">{squad.streak}</span></div>
+        <div className="flex items-center gap-1 text-or flex-shrink-0"><Flame size={18} weight="fill" aria-hidden /><span className="text-2xl tabular-nums leading-none">{squad.streak}</span></div>
       </div>
       <ul className="flex flex-col gap-2">
         {squad.members.map(m => (
@@ -324,8 +386,8 @@ function SquadCard({ squad, me, onChanged }: { squad: SquadInfo; me: string; onC
           : all ? 'Todos entrenaron hoy: la racha del equipo sigue y cada uno ganó 15 XP.' : 'Cuando todos entrenen hoy, cada uno gana 15 XP extra.'}
       </p>
       <div className="flex gap-2">
-        <button type="button" onClick={share} className="flex-1 h-10 rounded-full bg-p2 text-sm font-semibold flex items-center justify-center gap-2">
-          <Share2 size={15} aria-hidden /> Código <span className="font-display tracking-widest text-ac">{squad.code}</span>
+        <button type="button" onClick={share} className="flex-1 h-10 rounded-full bg-t text-bg text-sm font-semibold flex items-center justify-center gap-2">
+          <Share2 size={15} aria-hidden /> Código <span className="tracking-widest">{squad.code}</span>
         </button>
         <button type="button" onClick={() => setLeaving(true)} className="h-10 px-4 rounded-full bg-p2 text-sm font-semibold text-mu">Salir</button>
       </div>
@@ -371,8 +433,8 @@ function SquadSheet({ mode, onClose, onDone }: { mode: null | 'create' | 'join';
             <div role="radiogroup" aria-label="Tamaño" className="grid grid-cols-2 gap-2">
               {([2, 4] as const).map(n => (
                 <button key={n} type="button" role="radio" aria-checked={size === n} onClick={() => setSize(n)}
-                  className={cn('rounded-2xl p-4 text-left', size === n ? 'bg-ac/15 ring-1 ring-inset ring-ac/60' : 'bg-p2')}>
-                  <div className="font-display text-xl font-bold tracking-tight">{n === 2 ? 'Dupla' : 'Cuarteto'}</div>
+                  className={cn('rounded-2xl p-4 text-left', size === n ? 'bg-p2 ring-2 ring-inset ring-t' : 'bg-p2')}>
+                  <div className="text-xl font-semibold tracking-tight">{n === 2 ? 'Dupla' : 'Cuarteto'}</div>
                   <div className="text-xs text-mu">{n} personas</div>
                 </button>
               ))}

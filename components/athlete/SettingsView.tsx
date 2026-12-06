@@ -240,11 +240,11 @@ export function SettingsView({ section, profile, memberships, movements, ownedBo
 
   const show = (s: SettingsSection) => section === s
   const saveBtn = (
-    <Button type="submit" disabled={saving} className="self-start px-6">
-      {saving ? 'Guardando…' : savedOk ? 'Guardado' : 'Guardar cambios'}
+    <Button type="submit" disabled={saving} size="lg" className="w-full sm:w-auto sm:self-start sm:px-10">
+      {saving ? 'Guardando…' : savedOk ? 'Guardado' : 'Guardar'}
     </Button>
   )
-  const inputCls = 'w-full px-4 h-12 rounded-2xl bg-p2 text-t text-base sm:text-sm outline-none ring-1 ring-inset ring-transparent focus:ring-ac/60 transition'
+  const inputCls = 'w-full px-4 h-12 rounded-xl bg-p2 text-t text-base sm:text-sm outline-none ring-1 ring-inset ring-transparent focus:ring-ac/60 transition'
   const labelCls = 'block text-[13px] text-mu font-medium mb-1.5 px-1'
 
   return (
@@ -290,7 +290,7 @@ export function SettingsView({ section, profile, memberships, movements, ownedBo
               <div>
                 <label className={labelCls}>Bio <span className="text-fa">(opcional)</span></label>
                 <textarea value={bio} onChange={e => setBio(e.target.value)} rows={3} maxLength={280}
-                  className="w-full px-4 py-3 rounded-2xl bg-p2 text-t text-base sm:text-sm outline-none ring-1 ring-inset ring-transparent focus:ring-ac/60 resize-none"
+                  className="w-full px-4 py-3 rounded-xl bg-p2 text-t text-base sm:text-sm outline-none ring-1 ring-inset ring-transparent focus:ring-ac/60 resize-none"
                   placeholder="Cuéntanos un poco de ti, tu historial en CrossFit…" />
                 <div className="text-right text-[11px] text-fa mt-1">{bio.length}/280</div>
               </div>
@@ -309,18 +309,18 @@ export function SettingsView({ section, profile, memberships, movements, ownedBo
         {show('training') && (
           <form onSubmit={handleSaveProfile} className="flex flex-col gap-5">
             <Card>
-              <h2 className="font-semibold mb-1">Unidad de peso</h2>
+              <h2 className="text-[17px] font-medium mb-1">Unidad de peso</h2>
               <p className="text-mu text-sm mb-3">Récords, calculadora y cargas de competencias se muestran en esta unidad.</p>
               <Segmented id="set-unit" value={unit} onChange={setUnit} options={[['kg', 'Kilos (kg)'], ['lb', 'Libras (lb)']] as const} />
             </Card>
             <Card>
-              <h2 className="font-semibold mb-1">Categoría</h2>
+              <h2 className="text-[17px] font-medium mb-1">Categoría</h2>
               <p className="text-mu text-sm mb-3">Define qué carga (masculina o femenina) usamos al medir tu preparación para una competencia.</p>
               <Segmented id="set-sex" value={sex || 'none'} onChange={v => setSex(v === 'none' ? '' : v as 'm' | 'f')}
                 options={[['m', 'Masculino'], ['f', 'Femenino'], ['none', 'Sin definir']] as const} />
             </Card>
             <Card>
-              <h2 className="font-semibold mb-1">Año de nacimiento</h2>
+              <h2 className="text-[17px] font-medium mb-1">Año de nacimiento</h2>
               <p className="text-mu text-sm mb-3">Opcional. Sirve para divisiones por edad y para estadísticas generales; nadie ve tu año.</p>
               <input type="number" inputMode="numeric" min={1920} max={2025} placeholder="1994" value={birthYear} onChange={e => setBirthYear(e.target.value)}
                 aria-label="Año de nacimiento" className="w-full h-12 px-4 rounded-xl bg-p2 text-t text-base sm:text-sm outline-none ring-1 ring-inset ring-transparent focus:ring-ac/60 placeholder:text-fa" />
@@ -344,8 +344,8 @@ export function SettingsView({ section, profile, memberships, movements, ownedBo
                 checked={usage} onChange={v => { setUsage(v); setUsageEnabled(v) }} />
             </Card>
             {profilePublic && (
-              <div className="p-4 rounded-2xl bg-ac/10 text-sm">
-                <div className="font-semibold text-ac mb-1">Tu enlace público</div>
+              <div className="p-4 rounded-2xl bg-p text-sm">
+                <div className="font-medium mb-1">Tu enlace público</div>
                 <div className="font-mono text-[12px] break-all">{publicProfileUrl}</div>
               </div>
             )}
@@ -395,7 +395,7 @@ export function SettingsView({ section, profile, memberships, movements, ownedBo
               <div>
                 <label className={labelCls}>Descripción <span className="text-fa">(opcional)</span></label>
                 <textarea value={boxDesc} onChange={e => setBoxDesc(e.target.value)} rows={3} maxLength={320}
-                  className="w-full px-4 py-3 rounded-2xl bg-p2 text-t text-base sm:text-sm outline-none ring-1 ring-inset ring-transparent focus:ring-ac/60 resize-none"
+                  className="w-full px-4 py-3 rounded-xl bg-p2 text-t text-base sm:text-sm outline-none ring-1 ring-inset ring-transparent focus:ring-ac/60 resize-none"
                   placeholder="Tu filosofía, tu comunidad…" />
               </div>
               <div>
@@ -412,7 +412,7 @@ export function SettingsView({ section, profile, memberships, movements, ownedBo
               <div>
                 <label className={labelCls}>Horario de clases</label>
                 <textarea value={boxSchedule} onChange={e => setBoxSchedule(e.target.value)} rows={2}
-                  className="w-full px-4 py-3 rounded-2xl bg-p2 text-t text-base sm:text-sm outline-none ring-1 ring-inset ring-transparent focus:ring-ac/60 resize-none"
+                  className="w-full px-4 py-3 rounded-xl bg-p2 text-t text-base sm:text-sm outline-none ring-1 ring-inset ring-transparent focus:ring-ac/60 resize-none"
                   placeholder="Lun-Vie: 7:00, 9:00, 18:00, 20:00 · Sáb: 10:00" />
               </div>
               <div><label className={labelCls}>Sitio web</label><input value={boxWebsite} onChange={e => setBoxWebsite(e.target.value)} className={inputCls} placeholder="https://mibox.com" type="url" /></div>
@@ -420,7 +420,7 @@ export function SettingsView({ section, profile, memberships, movements, ownedBo
                 <div><label className={labelCls}>Instagram</label><input value={boxInstagram} onChange={e => setBoxInstagram(e.target.value.replace('@', ''))} className={inputCls} placeholder="mibox_cf" /></div>
                 <div><label className={labelCls}>WhatsApp</label><input value={boxWhatsapp} onChange={e => setBoxWhatsapp(e.target.value)} className={inputCls} placeholder="+56 9 1234 5678" type="tel" /></div>
               </div>
-              <Button type="submit" disabled={boxSaving} className="self-start px-6">{boxSaving ? 'Guardando…' : 'Guardar box'}</Button>
+              <Button type="submit" size="lg" disabled={boxSaving} className="w-full sm:w-auto sm:self-start sm:px-10">{boxSaving ? 'Guardando…' : 'Guardar'}</Button>
             </form>
           </Card>
         )}
@@ -443,13 +443,13 @@ export function SettingsView({ section, profile, memberships, movements, ownedBo
               ))}
             </Card>
             <Card>
-              <h2 className="font-semibold mb-1">Unirse a otro box</h2>
+              <h2 className="text-[17px] font-medium mb-1">Unirse a otro box</h2>
               <p className="text-mu text-sm mb-4">Puedes estar en varios boxes. Pídele el código a tu coach.</p>
               {joinMsg && <div className="mb-4"><Alert tone="success">{joinMsg}</Alert></div>}
               {joinErr && <div className="mb-4"><Alert tone="error">{joinErr}</Alert></div>}
               <form onSubmit={handleJoinBox} className="flex gap-3">
                 <input value={inviteCode} onChange={e => setInviteCode(e.target.value.toUpperCase())} maxLength={8} placeholder="XXXXXXXX" aria-label="Código de invitación"
-                  className="flex-1 min-w-0 px-4 h-12 rounded-2xl bg-p2 text-t outline-none ring-1 ring-inset ring-transparent focus:ring-ac/60 uppercase tracking-widest font-display font-bold text-lg" />
+                  className="flex-1 min-w-0 px-4 h-12 rounded-xl bg-p2 text-t outline-none ring-1 ring-inset ring-transparent focus:ring-ac/60 uppercase tracking-widest font-display font-bold text-lg" />
                 <Button type="submit" size="lg" disabled={joining || !inviteCode.trim()}>{joining ? 'Uniendo…' : 'Unirme'}</Button>
               </form>
             </Card>
@@ -458,31 +458,31 @@ export function SettingsView({ section, profile, memberships, movements, ownedBo
 
         {show('athletic') && (
           <Card>
-            <h2 className="font-semibold mb-1">Perfil atlético</h2>
+            <h2 className="text-[17px] font-medium mb-1">Perfil atlético</h2>
             <p className="text-mu text-sm mb-4">Tu fuerza relativa en cada categoría según tus RMs registrados.</p>
             {prs.length > 0 ? <AthleteRadar prs={prs} /> : <p className="text-mu text-sm">Registra algunos RMs para ver tu perfil.</p>}
           </Card>
         )}
 
         {show('appearance') && (
-          <Card>
-            <p className="text-mu text-sm mb-4">Modo claro u oscuro y el color de acento. Se guarda en este dispositivo.</p>
+          <div>
+            <p className="text-mu text-sm mb-4 px-1">Modo claro u oscuro y el color de acento. Se guarda en este dispositivo.</p>
             <AppearancePicker />
-          </Card>
+          </div>
         )}
 
         {show('notifications') && <NotificationSettings />}
 
         {show('security') && (
           <Card>
-            <h2 className="font-semibold mb-1">Contraseña</h2>
+            <h2 className="text-[17px] font-medium mb-1">Contraseña</h2>
             <p className="text-mu text-sm mb-4">{profile.email}</p>
             <form onSubmit={handleChangePassword} className="flex flex-col gap-3">
               <PasswordField label="Nueva contraseña" name="new-password" autoComplete="new-password" minLength={8}
                 value={newPassword} onChange={e => setNewPassword(e.target.value)} hint="Mínimo 8 caracteres." />
               {pwErr && <Alert tone="error">{pwErr}</Alert>}
               {pwMsg && <Alert tone="success">{pwMsg}</Alert>}
-              <Button type="submit" variant="secondary" disabled={pwSaving || !newPassword} className="self-start">
+              <Button type="submit" size="lg" disabled={pwSaving || !newPassword} className="w-full sm:w-auto sm:self-start sm:px-10">
                 {pwSaving ? 'Guardando…' : 'Cambiar contraseña'}
               </Button>
             </form>
@@ -504,9 +504,9 @@ function ToggleRow({ icon, title, body, checked, onChange, disabled }: {
 }) {
   return (
     <label className={`flex items-center gap-3.5 p-4 cursor-pointer ${disabled ? 'opacity-50 pointer-events-none' : ''}`}>
-      <span className="size-10 rounded-xl bg-p2 grid place-items-center text-t flex-shrink-0">{icon}</span>
+      <span className="size-6 grid place-items-center text-t flex-shrink-0">{icon}</span>
       <span className="min-w-0 flex-1">
-        <span className="block font-semibold text-[15px]">{title}</span>
+        <span className="block text-[16px]">{title}</span>
         <span className="block text-mu text-[13px]">{body}</span>
       </span>
       <Switch checked={checked} onChange={onChange} label={title} />

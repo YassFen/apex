@@ -1,11 +1,12 @@
 import { createClient } from '@/lib/supabase/server'
 import { getUser, getProfile } from '@/lib/supabase/session'
-import { todayISO } from '@/lib/utils/dates'
+import { addDaysISO, todayISO } from '@/lib/utils/dates'
+import { WEEKDAYS_SHORT } from '@/lib/utils/schedule'
 import { redirect } from 'next/navigation'
 import { WodView } from '@/components/wod/WodView'
 import type { Profile } from '@/lib/types/database'
 
-export default async function WodPage({ searchParams }: { searchParams: Promise<{ box?: string; time?: string; rounds?: string }> }) {
+export default async function WodPage({ searchParams }: { searchParams: Promise<{ box?: string; time?: string; rounds?: string; date?: string }> }) {
   const supabase = await createClient()
   const user = await getUser()
   if (!user) redirect('/auth/login')
@@ -24,13 +25,18 @@ export default async function WodPage({ searchParams }: { searchParams: Promise<
   const today = todayISO()
 
   // One WOD per box and day. With several boxes: ?box= picks one, else the one I logged, else the first.
-  const { box: boxParam, time: timeParam, rounds: roundsParam } = await searchParams
+  const { box: boxParam, time: timeParam, rounds: roundsParam, date: dateParam } = await searchParams
+  // ?date= shows a past day (never a future one). The strip always shows that day's Mon-Sun week.
+  const selected = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && dateParam <= today ? dateParam : today
+  const dow = new Date(`${selected}T12:00:00Z`).getUTCDay()
+  const weekStart = addDaysISO(selected, -((dow + 6) % 7))
+  const weekDates = Array.from({ length: 7 }, (_, i) => addDaysISO(weekStart, i))
   const { data: dailyWods } = boxIds.length > 0
     ? await supabase
         .from('daily_wods')
         .select('*, boxes(name)')
         .in('box_id', boxIds)
-        .eq('scheduled_for', today)
+        .eq('scheduled_for', selected)
         .eq('is_live', true)
         .order('published_at', { ascending: false })
         .limit(20)
@@ -42,6 +48,25 @@ export default async function WodPage({ searchParams }: { searchParams: Promise<
     : { data: [] as any[] }
   const logged = new Set(((myToday ?? []) as any[]).map(r => r.daily_wod_id as string))
   const wod = wanted.find(w => logged.has(w.id)) ?? wanted[0] ?? todays[0] ?? null
+
+  // Week strip: one ring per day = did I log that day's WOD(s).
+  const { data: weekWods } = boxIds.length > 0
+    ? await supabase.from('daily_wods').select('id, scheduled_for').in('box_id', boxIds).eq('is_live', true)
+        .gte('scheduled_for', weekStart).lte('scheduled_for', weekDates[6] < today ? weekDates[6] : today).limit(60)
+    : { data: [] as any[] }
+  const weekList = (weekWods ?? []) as any[]
+  const { data: weekMine } = weekList.length > 0
+    ? await supabase.from('wod_results').select('daily_wod_id').eq('user_id', user.id).in('daily_wod_id', weekList.map(w => w.id))
+    : { data: [] as any[] }
+  const doneIds = new Set(((weekMine ?? []) as any[]).map(r => r.daily_wod_id as string))
+  const week = weekDates.map(d => {
+    const day = weekList.filter(w => w.scheduled_for === d)
+    const done = day.filter(w => doneIds.has(w.id)).length
+    return {
+      date: d, num: Number(d.slice(8)), label: WEEKDAYS_SHORT[new Date(`${d}T12:00:00Z`).getUTCDay()],
+      progress: day.length ? done / day.length : 0, dot: day.length > 0, disabled: d > today,
+    }
+  })
 
   // The timer links here with the finished time or rounds, to prefill the result.
   const prefill = {
@@ -93,6 +118,10 @@ export default async function WodPage({ searchParams }: { searchParams: Promise<
       key={wod?.id ?? 'none'}
       profile={profile}
       prefill={prefill}
+      week={week}
+      selectedDate={selected}
+      today={today}
+      boxParam={boxParam}
       wod={wod}
       results={results}
       myResult={myResult}

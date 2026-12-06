@@ -20,6 +20,10 @@ import { CountUp } from '@/components/ui/CountUp'
 import { useToast } from '@/components/ui/Toast'
 import { NextEventCard, type NextEvent } from '@/components/calendar/NextEventCard'
 import { HeroRings } from '@/components/home/HeroRings'
+import { HeroBand } from '@/components/home/HeroBand'
+import { HomeInsights, HomeHabits } from '@/components/home/HomeSections'
+import { useHomeExtras } from '@/components/home/HomeExtras'
+import { buildHomeStats } from '@/components/home/home-data'
 import { GenerateWodSheet } from '@/components/home/GenerateWodSheet'
 import { ActivityHeatmap } from '@/components/home/ActivityHeatmap'
 import { LogSheet, type LogTab } from '@/components/training/LogSheet'
@@ -43,10 +47,13 @@ interface PR {
 export type TodayWod = { title: string; type: string; durationMins: number | null; myResult: string | null; boxId?: string }
 export type GoalProgress = { id: string; movement: string; target: number; unit: string; period: string; done: number }
 
-type WidgetId = 'hero' | 'today' | 'nextEvent' | 'goals' | 'week' | 'highlights' | 'strength' | 'heatmap' | 'records' | 'stats' | 'links' | 'challenges'
+type WidgetId = 'hero' | 'insights' | 'habits' | 'status' | 'today' | 'nextEvent' | 'goals' | 'week' | 'highlights' | 'strength' | 'heatmap' | 'records' | 'stats' | 'links' | 'challenges'
 
 const WIDGETS: Record<WidgetId, { label: string; desc: string }> = {
-  hero:       { label: 'Tu estado',            desc: 'Recuperación muscular, semana y preparación' },
+  hero:       { label: 'Resumen',              desc: 'Tu semana, tu día y tu liga' },
+  insights:   { label: 'Estadísticas',         desc: 'Asistencia, récords, WOD, 1RM y XP' },
+  habits:     { label: 'Hábitos',              desc: 'Registro de WOD y asistencia de 30 días' },
+  status:     { label: 'Tu estado',            desc: 'Recuperación muscular, semana y preparación' },
   today:      { label: 'WOD de hoy',           desc: 'El WOD de tu box con su horario' },
   nextEvent:  { label: 'Próxima competencia',  desc: 'Cuenta regresiva y preparación' },
   challenges: { label: 'Retos',                desc: 'Retos del box en los que participas' },
@@ -59,7 +66,7 @@ const WIDGETS: Record<WidgetId, { label: string; desc: string }> = {
   stats:      { label: 'Números',              desc: 'Registros y récords vigentes' },
   links:      { label: 'Accesos rápidos',      desc: 'Historial, competencias, ejercicios, calculadora' },
 }
-const ORDER: WidgetId[] = ['hero', 'today', 'nextEvent', 'challenges', 'goals', 'week', 'highlights', 'strength', 'heatmap', 'records', 'stats', 'links']
+const ORDER: WidgetId[] = ['hero', 'today', 'nextEvent', 'challenges', 'goals', 'insights', 'habits', 'status', 'week', 'highlights', 'strength', 'heatmap', 'records', 'stats', 'links']
 
 const DEFAULT_KPI = ['Deadlift', 'Back Squat', 'Snatch', 'Clean & Jerk']
 const KPI_STORAGE_KEY = 'apex.dashboard.kpis'
@@ -155,6 +162,10 @@ export function AthleteDashboard({ profile, prs, movements = [], today = null, h
     }
     return out
   }, [activeDays])
+  const { classDates, progress } = useHomeExtras()
+  const homeStats = useMemo(() => buildHomeStats({
+    resultDates, classDates, logDates, prDates: prs.map(p => p.recorded_at),
+  }), [resultDates, classDates, logDates, prs])
   const maxesLb = useMemo(() => new Map(prs.filter(p => p.is_pr && p.metric === '1rm' && p.movements?.name).map(p => [p.movements!.name, p.value_lb])), [prs])
   const firstName = profile.full_name.split(' ')[0]
   const heroData = useMemo(() => ({
@@ -168,28 +179,31 @@ export function AthleteDashboard({ profile, prs, movements = [], today = null, h
   function renderWidget(id: WidgetId) {
     switch (id) {
       case 'hero':
+        return <HeroBand stats={homeStats} progress={progress} streak={streak} wodDoneToday={!!today?.myResult} />
+      case 'insights':
+        return <HomeInsights stats={homeStats} prs={prs} unit={unit} progress={progress} />
+      case 'habits':
+        return <HomeHabits stats={homeStats} />
+      case 'status':
         return <HeroRings data={heroData} onLog={() => setAddOpen(true)} onGenerate={() => setGenOpen(true)} />
       case 'today':
         return today ? (
-          <Link href={today.boxId ? `/wod?box=${today.boxId}` : '/wod'} className={cn('tap-card block rounded-[24px] p-5 relative overflow-hidden', today.myResult ? 'bg-p' : 'bg-ac text-onac')}>
-            {!today.myResult && <Fire size={130} weight="fill" className="absolute -right-6 -bottom-8 opacity-15" aria-hidden />}
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className={cn('text-[13px] font-semibold', today.myResult ? 'text-mu' : 'opacity-80')}>WOD de hoy</span>
-            </div>
-            <div className="font-display text-3xl font-bold leading-tight mt-1 text-balance max-w-[18ch] tracking-tight">{today.title}</div>
+          <Link href={today.boxId ? `/wod?box=${today.boxId}` : '/wod'} className="tap-card block rounded-2xl bg-p p-4">
+            <span className="text-[13px] text-mu">WOD de hoy</span>
+            <div className="text-[28px] leading-tight mt-1 text-balance tracking-tight">{today.title}</div>
             {today.myResult ? (
               <div className="mt-3 flex items-center gap-2 text-sm">
                 <span className="size-6 rounded-full bg-gr/15 text-gr grid place-items-center"><Check size={14} weight="bold" aria-hidden /></span>
-                <span className="text-mu">Registraste <span className="text-t font-bold tabular-nums">{today.myResult}</span> · mira el ranking</span>
+                <span className="text-mu">Registraste <span className="text-t tabular-nums">{today.myResult}</span> · mira el ranking</span>
               </div>
             ) : (
-              <span className="mt-4 inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-onac text-ac text-sm font-bold">
+              <span className="mt-4 w-full inline-flex items-center justify-center gap-1.5 h-11 rounded-full bg-t text-bg text-[15px] font-medium">
                 {WOD_TYPE_META[today.type]?.label ?? 'Ver WOD'}{today.durationMins ? ` · ${today.durationMins} min` : ''} <CaretRight size={16} weight="bold" aria-hidden />
               </span>
             )}
           </Link>
         ) : (
-          <Link href={hasBox ? '/calendar' : '/settings/boxes'} className="tap-card flex items-center gap-4 rounded-[24px] bg-p p-4">
+          <Link href={hasBox ? '/calendar' : '/settings/boxes'} className="tap-card flex items-center gap-4 rounded-2xl bg-p p-4">
             <span className="size-11 rounded-2xl bg-p2 grid place-items-center text-mu flex-shrink-0">{hasBox ? <Fire size={22} /> : <Users size={22} />}</span>
             <span className="flex-1 min-w-0">
               <span className="block font-semibold">{hasBox ? 'Aún no hay WOD hoy' : 'Únete a tu box'}</span>
@@ -274,10 +288,10 @@ export function AthleteDashboard({ profile, prs, movements = [], today = null, h
                     <div className="text-[13px] text-mu font-medium leading-tight mb-2 min-h-[2lh] break-words">{slot.name}</div>
                     {f ? (
                       <>
-                        <div className="font-display text-[42px] font-bold leading-none tracking-tight"><CountUp value={f.value} /><span className="text-base text-mu font-medium ml-1">{f.unit}</span></div>
+                        <div className="font-display text-[34px] leading-none tracking-tight tabular-nums"><CountUp value={f.value} /><span className="text-sm text-mu ml-1">{f.unit}</span></div>
                         <div className="text-fa text-[11px] mt-1.5">{prev ? `Antes: ${prev.value} ${prev.unit}` : 'Primer registro'}</div>
                       </>
-                    ) : <div className="font-display text-3xl font-bold text-fa">—</div>}
+                    ) : <div className="font-display text-3xl text-fa">—</div>}
                   </Card>
                 )
               })}
@@ -314,7 +328,7 @@ export function AthleteDashboard({ profile, prs, movements = [], today = null, h
                         <span className="block font-medium text-sm leading-tight break-words">{pr.movements?.name}</span>
                         <span className="block text-mu text-xs">{pr.metric !== '1rm' ? `${pr.metric.replace('max_reps', 'Máx reps').toUpperCase()} · ` : ''}{new Date(pr.recorded_at).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' })}</span>
                       </span>
-                      <span className="font-display text-2xl font-bold tracking-tight">{f.value}<span className="text-xs text-mu font-medium ml-1">{f.unit}</span></span>
+                      <span className="font-display text-2xl tracking-tight tabular-nums">{f.value}<span className="text-xs text-mu ml-1">{f.unit}</span></span>
                     </Link>
                   </li>
                 )
@@ -326,11 +340,11 @@ export function AthleteDashboard({ profile, prs, movements = [], today = null, h
         return (
           <div className="grid grid-cols-2 gap-3">
             <Card padding={false} className="p-4">
-              <div className="font-display text-4xl font-bold leading-none tracking-tight"><CountUp value={prs.length} /></div>
+              <div className="font-display text-4xl leading-none tracking-tight tabular-nums"><CountUp value={prs.length} /></div>
               <div className="text-mu text-sm mt-1.5">RMs anotados</div>
             </Card>
             <Card padding={false} className="p-4">
-              <div className="font-display text-4xl font-bold leading-none tracking-tight flex items-center gap-1.5"><CountUp value={prs.filter(p => p.is_pr).length} /><Trophy size={20} weight="fill" className="text-ac" /></div>
+              <div className="font-display text-4xl leading-none tracking-tight tabular-nums flex items-center gap-1.5"><CountUp value={prs.filter(p => p.is_pr).length} /><Trophy size={20} weight="fill" className="text-ac" /></div>
               <div className="text-mu text-sm mt-1.5">Récords vigentes</div>
             </Card>
           </div>
@@ -344,7 +358,7 @@ export function AthleteDashboard({ profile, prs, movements = [], today = null, h
               { href: '/movements', label: 'Ejercicios', icon: Barbell, tone: 'bg-gr/15 text-gr' },
               { href: '/calc', label: 'Calculadora', icon: Calculator, tone: 'bg-or/15 text-or' },
             ].map(item => (
-              <Link key={item.href} href={item.href} className="tap-card rounded-[20px] bg-p p-3 flex items-center gap-3 min-w-0">
+              <Link key={item.href} href={item.href} className="tap-card rounded-2xl bg-p p-3 flex items-center gap-3 min-w-0">
                 <span className={cn('size-10 rounded-2xl grid place-items-center flex-shrink-0', item.tone)}><item.icon size={20} weight="duotone" aria-hidden /></span>
                 <span className="text-sm font-semibold whitespace-nowrap">{item.label}</span>
               </Link>
@@ -359,17 +373,17 @@ export function AthleteDashboard({ profile, prs, movements = [], today = null, h
     <>
       <Topbar title="Inicio" profile={profile} actions={
         <motion.button type="button" whileTap={{ scale: 0.9 }} onClick={() => setAddOpen(true)} aria-label="Agregar registro"
-          className="size-10 rounded-full bg-ac text-onac grid place-items-center">
+          className="size-10 rounded-full bg-t text-bg grid place-items-center">
           <Plus size={20} weight="bold" />
         </motion.button>
       } />
       {banners}
 
-      <div className="p-4 lg:p-6 flex flex-col gap-4 max-w-5xl w-full mx-auto">
+      <div className="px-4 py-4 lg:px-6 flex flex-col gap-2.5 max-w-2xl w-full mx-auto">
         <WidgetBoard scope="athlete" profile={profile}
           header={<>
             <p className="text-mu text-sm first-letter:uppercase">{formatDateOnly(todayISO(), { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-            <h2 className="font-display text-[34px] font-bold leading-tight tracking-tight">Hola, {firstName}</h2>
+            <h2 className="font-display text-[28px] font-semibold leading-tight tracking-tight">Hola, {firstName}</h2>
           </>}
           widgets={ORDER.map(id => ({ id, ...WIDGETS[id], render: () => renderWidget(id) }))} />
       </div>

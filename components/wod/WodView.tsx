@@ -3,15 +3,16 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { CalendarClock, Users, Timer, Pencil, History, Dumbbell, Info } from '@/components/ui/icons'
+import { DayStrip, SectionHeader, type StripDay } from '@/components/ui/kit'
+import { BodyFigure } from '@/components/home/BodyFigure'
+import { MUSCLE_LABEL, guideFor, youtubeThumb, type MuscleGroup } from '@/lib/utils/movement-guide'
+import { formatDateOnly } from '@/lib/utils/dates'
 import { createClient } from '@/lib/supabase/client'
 import { rankResults } from '@/lib/utils/wod-ranking'
 import { todayISO } from '@/lib/utils/dates'
 import { WOD_TYPE_META } from '@/lib/utils/wod-types'
 
 import { Topbar } from '@/components/layout/Topbar'
-import { Card } from '@/components/ui/Card'
-import { Badge } from '@/components/ui/Badge'
-import { Button } from '@/components/ui/Button'
 import { WodResultModal } from './WodResultModal'
 import { WodLeaderboard } from './WodLeaderboard'
 import { useToast } from '@/components/ui/Toast'
@@ -28,6 +29,10 @@ interface Props {
   bumps?: Bump[] | null
   prefill?: { time?: string; rounds?: string }
   library?: Movement[]
+  week?: StripDay[]
+  selectedDate?: string
+  today?: string
+  boxParam?: string
 }
 
 type Bump = { result_id: string; user_id: string }
@@ -35,7 +40,7 @@ type Bump = { result_id: string; user_id: string }
 
 const MAX_EDITS = 2
 
-export function WodView({ profile, wod: initialWod, results: initialResults, memberships, maxes = [], bumps: initialBumps = [], prefill, library = [] }: Props) {
+export function WodView({ profile, wod: initialWod, results: initialResults, memberships, maxes = [], bumps: initialBumps = [], prefill, library = [], week = [], selectedDate, today: todayProp, boxParam }: Props) {
   const [info, setInfo] = useState<Movement | null>(null)
   const router = useRouter()
   const [supabase] = useState(() => createClient())
@@ -97,6 +102,7 @@ export function WodView({ profile, wod: initialWod, results: initialResults, mem
       // The coach hid the WOD that is on screen.
       if (wod?.id && next.id === wod.id && !next.is_live) { setWod(null); setResults([]); router.refresh(); return }
       // Ignore WODs programmed for other days and other boxes' WODs when one is already shown.
+      if (selectedDate && selectedDate !== todayISO()) return
       if (!next.is_live || next.scheduled_for !== todayISO()) return
       if (wod?.id && next.id !== wod.id) return
       setWod((prev: any) => ({ ...prev, ...next }))
@@ -124,16 +130,33 @@ export function WodView({ profile, wod: initialWod, results: initialResults, mem
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [memberships, wod?.id])
 
-  const movements: any[] = wod?.movements ?? []
+  const movements = useMemo<any[]>(() => wod?.movements ?? [], [wod?.movements])
   const meta = wod ? WOD_TYPE_META[wod.type] : null
   const editsLeft = MAX_EDITS - (myResult?.edit_count ?? 0)
+  const isToday = !selectedDate || selectedDate === (todayProp ?? todayISO())
   const timerHref = wod && wod.type !== 'strength'
     ? `/timer?mode=${wod.type}${wod.duration_mins ? `&mins=${wod.duration_mins}` : ''}&wod=${encodeURIComponent(wod.title)}`
     : null
 
+  const libraryOf = (name: string) => library.find(x => x.name.toLowerCase() === String(name ?? '').toLowerCase())
+  // Muscle groups this WOD works, most frequent first.
+  const muscles = useMemo(() => {
+    const count = new Map<MuscleGroup, number>()
+    for (const m of movements) for (const g of guideFor(String(m.name ?? ''), library.find(x => x.name.toLowerCase() === String(m.name ?? '').toLowerCase())?.category).muscles) count.set(g, (count.get(g) ?? 0) + 1)
+    return Array.from(count.entries()).sort((x, y) => y[1] - x[1])
+  }, [movements, library])
+
+  const goDay = (d: string) => {
+    const q = new URLSearchParams()
+    if (d !== (todayProp ?? todayISO())) q.set('date', d)
+    if (boxParam) q.set('box', boxParam)
+    router.push(`/wod${q.toString() ? `?${q}` : ''}`)
+  }
+  const dayTitle = isToday ? 'Hoy' : (() => { const t = formatDateOnly(selectedDate ?? '', { weekday: 'long', day: 'numeric', month: 'short' }); return t.charAt(0).toUpperCase() + t.slice(1) })()
+
   return (
     <>
-      <Topbar title="WOD del día" profile={profile} actions={
+      <Topbar title="WOD" profile={profile} actions={
         <Link href="/wod/history" aria-label="Historial de WODs" title="Historial de WODs"
           className="size-10 grid place-items-center rounded-xl text-mu hover:text-t hover:bg-p2 transition-colors">
           <History size={18} aria-hidden />
@@ -142,112 +165,137 @@ export function WodView({ profile, wod: initialWod, results: initialResults, mem
 
       {justPublished && (
         <div className="fixed top-[70px] inset-x-0 flex justify-center z-50 px-4 animate-fade-up pointer-events-none" role="status">
-          <div className="bg-ac text-onac font-bold text-sm px-4 py-2 rounded-full">
+          <div className="bg-t text-bg font-medium text-sm px-4 py-2 rounded-full">
             Tu coach actualizó el WOD
           </div>
         </div>
       )}
 
-      <div className="p-4 lg:p-6 flex flex-col gap-4 max-w-2xl mx-auto w-full">
+      <div className="p-4 lg:p-6 pb-[calc(60px+env(safe-area-inset-bottom)+24px)] lg:pb-6 flex flex-col gap-5 max-w-2xl mx-auto w-full">
+        {week.length > 0 && <DayStrip days={week} selected={selectedDate ?? week[0].date} onSelect={goDay} />}
+
         {!wod ? (
-          <Card className="text-center py-14 flex flex-col items-center gap-3">
+          <div className="rounded-2xl bg-p text-center py-14 px-5 flex flex-col items-center gap-3">
             <div className="size-14 rounded-2xl bg-p2 grid place-items-center text-mu">
               {memberships.length === 0 ? <Users size={26} aria-hidden /> : <CalendarClock size={26} aria-hidden />}
             </div>
-            <h2 className="font-display text-2xl font-bold text-t tracking-tight">
-              {memberships.length === 0 ? 'Aún no estás en un box' : 'Sin WOD por ahora'}
+            <h2 className="text-[22px] font-semibold tracking-tight">
+              {memberships.length === 0 ? 'Aún no estás en un box' : isToday ? 'Sin WOD por ahora' : 'Sin WOD ese día'}
             </h2>
             <p className="text-mu text-sm max-w-xs text-pretty">
               {memberships.length === 0
                 ? 'Pídele el código de invitación a tu coach para ver el WOD y competir en el leaderboard.'
-                : 'Tu coach aún no publica el WOD de hoy. Aparecerá aquí apenas lo haga, sin recargar.'}
+                : isToday ? 'Tu coach aún no publica el WOD de hoy. Aparecerá aquí apenas lo haga, sin recargar.'
+                : 'Tu box no publicó un WOD para este día.'}
             </p>
             {memberships.length === 0 ? (
-              <Link href="/settings" className="mt-2 h-11 px-5 rounded-full bg-t text-bg font-bold text-sm grid place-items-center active:scale-[0.96] transition-transform">
+              <Link href="/settings" className="mt-2 h-11 px-5 rounded-full bg-t text-bg font-medium text-sm grid place-items-center active:scale-[0.96] transition-transform">
                 Ingresar código de box
               </Link>
-            ) : (
-              <Link href="/timer" className="mt-2 h-11 px-5 rounded-full bg-p2 text-t font-bold text-sm grid place-items-center active:scale-[0.96] transition-transform">
+            ) : isToday ? (
+              <Link href="/timer" className="mt-2 h-11 px-5 rounded-full bg-p2 text-t font-medium text-sm grid place-items-center active:scale-[0.96] transition-transform">
                 Abrir timer libre
               </Link>
+            ) : (
+              <button type="button" onClick={() => goDay(todayProp ?? todayISO())} className="mt-2 h-11 px-5 rounded-full bg-t text-bg font-medium text-sm active:scale-[0.96] transition-transform">
+                Volver a hoy
+              </button>
             )}
-          </Card>
+          </div>
         ) : (
           <>
-            <Card padding={false}>
-              <div className="p-5">
-                <div className="flex items-center gap-2 mb-2 flex-wrap">
-                  {meta && (
-                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide ${meta.cls}`}>
-                      {meta.label}
-                    </span>
-                  )}
-                  {wod.duration_mins && <span className="text-mu text-xs tabular-nums">{wod.duration_mins} min</span>}
-                  {wod.boxes?.name && <span className="text-mu text-xs truncate">· {wod.boxes.name}</span>}
-                </div>
-                <h2 className="font-display text-[32px] leading-tight font-bold text-balance tracking-tight">{wod.title}</h2>
-                {wod.description && (
-                  <p className="text-mu text-sm leading-relaxed whitespace-pre-line mt-2 text-pretty">{wod.description}</p>
-                )}
+            <section className="px-1">
+              <div className="text-sm text-mu">{dayTitle}{wod.boxes?.name ? ` · ${wod.boxes.name}` : ''}</div>
+              <div className="flex items-center gap-2 mt-2 flex-wrap">
+                {meta && <span className="px-2 py-1 rounded-md bg-p2 text-xs">{meta.label}</span>}
+                {wod.duration_mins && <span className="px-2 py-1 rounded-md bg-p2 text-xs tabular-nums">{wod.duration_mins} min</span>}
+                {movements.length > 0 && <span className="px-2 py-1 rounded-md bg-p2 text-xs tabular-nums">{movements.length} {movements.length === 1 ? 'movimiento' : 'movimientos'}</span>}
               </div>
+              <h2 className="text-[28px] leading-tight font-semibold tracking-tight text-balance mt-3">{wod.title}</h2>
+              {wod.description && <p className="text-mu text-sm leading-relaxed whitespace-pre-line mt-2 text-pretty">{wod.description}</p>}
+            </section>
 
-              {movements.length > 0 && (
-                <ol className="px-5 pb-5 flex flex-col gap-2" aria-label="Movimientos">
-                  {movements.map((m: any, i: number) => (
-                    <li key={i}>
-                    <button type="button" onClick={() => setInfo(library.find(x => x.name.toLowerCase() === String(m.name ?? '').toLowerCase()) ?? { id: `wod-${i}`, name: m.name, category: 'weightlifting', description: null, video_url: null })}
-                      className="w-full text-left flex items-center gap-3 py-3 px-3.5 bg-p2 rounded-xl hover:bg-p3 active:scale-[0.99] transition">
-                      <span className="size-7 rounded-full bg-p3 grid place-items-center text-mu font-display font-bold text-sm tabular-nums flex-shrink-0 tracking-tight">
-                        {i + 1}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="font-semibold text-sm truncate">{m.name}</div>
-                        {m.weight && <div className="text-mu text-xs">{m.weight}</div>}
-                      </div>
-                      <div className="font-display text-xl font-bold text-t tabular-nums whitespace-nowrap tracking-tight">
-                        {m.sets > 1 ? `${m.sets}×` : ''}{m.reps}
-                      </div>
-                      <Info size={16} className="text-fa flex-shrink-0" aria-label="Cómo se hace" />
-                    </button>
-                    </li>
-                  ))}
-                </ol>
-              )}
-
-              <div className="p-5 pt-0 flex flex-col gap-2.5">
-                {myResult ? (
-                  <>
-                    <div className="flex items-center justify-between p-4 bg-ac/10 rounded-xl">
-                      <div>
-                        <div className="text-xs text-ac font-semibold">Tu resultado</div>
-                        <div className="font-display text-3xl font-bold tabular-nums tracking-tight">{myResult.result_value}</div>
-                      </div>
-                      <Badge color={myResult.rx_level === 'rx+' ? 'orange' : myResult.rx_level === 'scaled' ? 'blue' : 'lime'}>
-                        {myResult.rx_level.toUpperCase()}
-                      </Badge>
+            {muscles.length > 0 && (
+              <section className="flex flex-col gap-3">
+                <SectionHeader title="Músculos" />
+                <div className="-mx-4 px-4 flex gap-3 overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {muscles.map(([g, n]) => (
+                    <div key={g} className="snap-start flex-shrink-0 w-[132px] rounded-2xl bg-p p-3 flex flex-col items-center">
+                      <BodyFigure group={g} className="h-24 w-auto text-bl" />
+                      <div className="text-[15px] font-medium mt-2">{MUSCLE_LABEL[g]}</div>
+                      <div className="text-xs text-mu">{n} {n === 1 ? 'movimiento' : 'movimientos'}</div>
                     </div>
-                    {editsLeft > 0 && (
-                      <Button variant="secondary" className="w-full" onClick={() => setResultModalOpen(true)}>
-                        <Pencil size={14} aria-hidden />
-                        Corregir resultado · {editsLeft} {editsLeft === 1 ? 'cambio' : 'cambios'} disponible{editsLeft === 1 ? '' : 's'}
-                      </Button>
-                    )}
-                  </>
-                ) : (
-                  <div className={timerHref ? 'grid grid-cols-[auto_1fr] gap-2.5' : ''}>
-                    {timerHref && (
-                      <Link href={timerHref} aria-label="Empezar con timer"
-                        className="h-14 px-5 rounded-full bg-p2 text-t font-bold grid grid-flow-col place-items-center gap-2 active:scale-[0.96] transition-transform">
-                        <Timer size={18} aria-hidden /> Timer
-                      </Link>
-                    )}
-                    <button type="button" onClick={() => setResultModalOpen(true)} className="w-full h-14 rounded-full bg-t text-bg font-bold text-base hover:bg-ac/90 active:scale-[0.96] transition-[transform,background-color]">
-                      Registrar resultado
-                    </button>
-                  </div>
-                )}
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {movements.length > 0 && (
+              <section className="flex flex-col gap-3">
+                <SectionHeader title="Ejercicios" />
+                <ol className="rounded-2xl bg-p overflow-hidden divide-y divide-[var(--ln)]" aria-label="Movimientos">
+                  {movements.map((m: any, i: number) => {
+                    const lib = libraryOf(m.name)
+                    const thumb = youtubeThumb(lib?.video_url)
+                    const sets = Math.max(1, Math.min(8, Number(m.sets) || 1))
+                    const reps = String(m.reps ?? '').trim()
+                    const line = `${reps}${reps && /^\d+$/.test(reps) ? ' reps' : ''}${m.weight ? `${reps ? ' · ' : ''}${m.weight}` : ''}`
+                    const initials = String(m.name ?? '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w[0]).join('').toUpperCase()
+                    return (
+                      <li key={i}>
+                        <button type="button" onClick={() => setInfo(lib ?? { id: `wod-${i}`, name: m.name, category: 'weightlifting', description: null, video_url: null })}
+                          className="w-full text-left flex items-start gap-3.5 p-4 hover:bg-p2 transition-colors" aria-label={`${m.name}: cómo se hace`}>
+                          {thumb
+                            ? <img src={thumb} alt="" width={48} height={48} className="size-12 rounded-xl object-cover flex-shrink-0 bg-p2" />
+                            : <span className="size-12 rounded-xl bg-p2 grid place-items-center text-sm text-mu flex-shrink-0 tracking-wide">{initials}</span>}
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[16px] font-medium truncate">{m.name}</span>
+                            {sets > 1 ? (
+                              <span className="flex flex-col gap-1 mt-1.5">
+                                {Array.from({ length: sets }, (_, k) => (
+                                  <span key={k} className="flex items-center gap-2 text-sm text-mu">
+                                    <span className="size-5 rounded-full bg-p2 grid place-items-center text-[11px] tabular-nums text-t/80">{k + 1}</span>
+                                    <span className="tabular-nums">{line || '—'}</span>
+                                  </span>
+                                ))}
+                              </span>
+                            ) : line ? <span className="block text-sm text-mu mt-0.5 tabular-nums">{line}</span> : null}
+                          </span>
+                          <Info size={16} className="text-fa flex-shrink-0 mt-1" aria-hidden />
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ol>
+              </section>
+            )}
+
+            {myResult && (
+              <div className="rounded-2xl bg-p p-4 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-sm text-mu">Tu resultado</div>
+                  <div className="text-[30px] leading-none tabular-nums mt-1">{myResult.result_value}</div>
+                </div>
+                <span className="px-2 py-1 rounded-md bg-p2 text-xs uppercase">{myResult.rx_level}</span>
               </div>
-            </Card>
+            )}
+
+            {isToday && (!myResult || editsLeft > 0) && (
+              <div className="sticky z-20 bottom-[calc(72px+env(safe-area-inset-bottom))] lg:bottom-4 flex gap-2.5">
+                {!myResult && timerHref && (
+                  <Link href={timerHref} aria-label="Empezar con timer"
+                    className="h-14 px-5 rounded-full bg-p2 text-t font-medium grid grid-flow-col place-items-center gap-2 shadow-lg active:scale-[0.96] transition-transform">
+                    <Timer size={18} aria-hidden /> Timer
+                  </Link>
+                )}
+                <button type="button" onClick={() => setResultModalOpen(true)}
+                  className="flex-1 h-14 rounded-full bg-t text-bg font-semibold text-base shadow-lg flex items-center justify-center gap-2 active:scale-[0.96] transition-transform">
+                  {myResult
+                    ? <><Pencil size={16} aria-hidden /> Corregir resultado · {editsLeft} {editsLeft === 1 ? 'cambio' : 'cambios'}</>
+                    : 'Registrar resultado'}
+                </button>
+              </div>
+            )}
 
             <YourNumbers movements={movements} maxes={maxes} unit={profile.preferred_unit ?? 'kg'} />
 
@@ -297,29 +345,26 @@ function YourNumbers({ movements, maxes, unit }: { movements: any[]; maxes: { na
   }
 
   return (
-    <Card>
-      <div className="flex items-center gap-2 mb-3">
-        <Dumbbell size={16} className="text-ac" aria-hidden />
-        <h3 className="font-display text-lg font-bold tracking-tight">Tus números</h3>
-      </div>
-      <ul className="flex flex-col gap-3">
+    <section className="flex flex-col gap-3">
+      <SectionHeader title="Tus números" />
+      <ul className="rounded-2xl bg-p p-4 flex flex-col gap-4">
         {matches.map(m => (
           <li key={m.label}>
-            <div className="flex items-baseline justify-between gap-3 mb-1.5">
-              <span className="font-semibold text-sm truncate">{m.label}</span>
-              <span className="text-mu text-xs tabular-nums">1RM <span className="text-t font-bold">{toUnit(m.valueLb)} {unit}</span></span>
+            <div className="flex items-baseline justify-between gap-3 mb-2">
+              <span className="text-[16px] font-medium truncate flex items-center gap-2"><Dumbbell size={16} className="text-mu flex-shrink-0" aria-hidden />{m.label}</span>
+              <span className="text-sm text-mu tabular-nums">1RM <span className="text-t">{toUnit(m.valueLb)}</span> {unit}</span>
             </div>
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-4 gap-2">
               {PERCENTS.map(p => (
                 <div key={p} className="rounded-xl bg-p2 py-2 text-center">
-                  <div className="text-[10px] text-mu font-bold">{p}%</div>
-                  <div className="font-display text-lg font-bold tabular-nums leading-tight tracking-tight">{toUnit(m.valueLb * p / 100)}</div>
+                  <div className="text-xs text-mu">{p}%</div>
+                  <div className="text-[19px] tabular-nums leading-tight">{toUnit(m.valueLb * p / 100)}</div>
                 </div>
               ))}
             </div>
           </li>
         ))}
       </ul>
-    </Card>
+    </section>
   )
 }

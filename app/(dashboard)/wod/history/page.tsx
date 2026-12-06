@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { todayISO } from '@/lib/utils/dates'
 import { rankResults } from '@/lib/utils/wod-ranking'
 import { WodHistoryView, type HistoryEntry } from '@/components/wod/WodHistoryView'
+import { guideFor, type MuscleGroup } from '@/lib/utils/movement-guide'
 import type { Profile } from '@/lib/types/database'
 
 const DAYS = 60
@@ -27,7 +28,7 @@ export default async function WodHistoryPage() {
   const { data: rawWods } = boxIds.length > 0
     ? await supabase
         .from('daily_wods')
-        .select('id, title, type, duration_mins, scheduled_for, movements, boxes(name)')
+        .select('id, box_id, title, type, duration_mins, scheduled_for, movements, boxes(name)')
         .in('box_id', boxIds)
         .eq('is_live', true)
         .gte('scheduled_for', since)
@@ -55,8 +56,14 @@ export default async function WodHistoryPage() {
     const ranked = rankResults(byWod.get(w.id) ?? [])
     const idx = ranked.findIndex(r => r.user_id === user.id)
     const mine = idx >= 0 ? ranked[idx] : null
+    const names: string[] = (Array.isArray(w.movements) ? w.movements : []).map((m: any) => String(m?.name ?? '')).filter(Boolean)
+    const muscles: MuscleGroup[] = []
+    for (const n of names) for (const g of guideFor(n).muscles) if (!muscles.includes(g)) muscles.push(g)
     return {
       id: w.id,
+      boxId: w.box_id ?? null,
+      movements: names,
+      muscles: muscles.slice(0, 4),
       date: w.scheduled_for,
       title: w.title,
       type: w.type,

@@ -180,7 +180,7 @@ export function BigStat({ label, value, unit, className }: { label: string; valu
 
 /* ── Grouped list (settings / sheets): rows with icon, label, optional value and chevron ── */
 export function ListGroup({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn('rounded-2xl bg-p overflow-hidden divide-y divide-[var(--ln)]', className)}>{children}</div>
+  return <div className={cn('rounded-2xl bg-p overflow-hidden divide-y divide-[var(--ln2)]', className)}>{children}</div>
 }
 export function ListRow({ href, icon, label, value, onClick, danger }: {
   href?: string; icon?: React.ReactNode; label: string; value?: React.ReactNode; onClick?: () => void; danger?: boolean

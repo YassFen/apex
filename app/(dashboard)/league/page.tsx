@@ -5,6 +5,7 @@ import { getUser, getProfile } from '@/lib/supabase/session'
 import { ACTIVE_BOX_COOKIE } from '@/lib/constants/cookies'
 import { todayISO } from '@/lib/utils/dates'
 import { LeagueView } from '@/components/league/LeagueView'
+import type { Hit } from '@/lib/utils/movement-guide'
 import type { Progress, RankRow } from '@/lib/utils/progress'
 
 export default async function LeaguePage() {
@@ -28,13 +29,20 @@ export default async function LeaguePage() {
   const box = boxes.find(b => b.id === picked) ?? boxes[0] ?? null
 
   const progress = (error || !prog ? null : prog) as Progress | null
+  // Ranking and the last 7 days of logged WODs (muscle heat map) go out together.
   let ranking: RankRow[] = []
+  let hits: Hit[] = []
   if (progress) {
-    const { data } = box
-      ? await supabase.rpc('xp_ranking', { p_scope: 'box', p_id: box.id, p_period: 'week' })
-      : await supabase.rpc('xp_ranking', { p_scope: 'global', p_id: null, p_period: 'week' })
+    const since = new Date(Date.now() - 7 * 86_400_000).toISOString()
+    const [{ data }, { data: recent }] = await Promise.all([
+      box
+        ? supabase.rpc('xp_ranking', { p_scope: 'box', p_id: box.id, p_period: 'week' })
+        : supabase.rpc('xp_ranking', { p_scope: 'global', p_id: null, p_period: 'week' }),
+      supabase.from('wod_results').select('recorded_at, daily_wods(movements)').eq('user_id', user.id).gte('recorded_at', since).limit(30),
+    ])
     ranking = (Array.isArray(data) ? data : []) as RankRow[]
+    hits = ((recent ?? []) as any[]).flatMap(r => ((r.daily_wods?.movements ?? []) as any[]).map(m => ({ at: String(r.recorded_at), movement: String(m?.name ?? '') })))
   }
 
-  return <LeagueView profile={profile} progress={progress} box={box} ranking={ranking} today={todayISO()} />
+  return <LeagueView profile={profile} progress={progress} box={box} ranking={ranking} today={todayISO()} hits={hits} />
 }

@@ -1,17 +1,28 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { Check, Monitor, Moon, Sun } from '@/components/ui/icons'
+import { Check, Moon, Sun } from '@/components/ui/icons'
 import { ACCENTS, DEFAULT_THEME, PALETTES, THEME_EVENT, accentVars, applyTheme, readTheme, type Accent, type Surface, type ThemeMode } from '@/lib/utils/theme'
 import { playSound, setSoundEnabled, soundEnabled } from '@/lib/utils/sound'
 import { Switch } from '@/components/ui/Switch'
 import { labelCls } from '@/components/ui/Field'
 import { cn } from '@/lib/utils/cn'
 
-const MODES: { key: ThemeMode; label: string; Icon: typeof Sun }[] = [
-  { key: 'light',  label: 'Claro',   Icon: Sun },
-  { key: 'dark',   label: 'Oscuro',  Icon: Moon },
-  { key: 'system', label: 'Sistema', Icon: Monitor },
+const MODES: { key: ThemeMode; label: string }[] = [
+  { key: 'system', label: 'Sistema' },
+  { key: 'light',  label: 'Claro' },
+  { key: 'dark',   label: 'Oscuro' },
 ]
+
+/** Fixed light/dark swatches (they must not follow the current theme): an "Aa" on each background. */
+function ModeThumb({ mode }: { mode: ThemeMode }) {
+  const half = (cls: string) => <span className={cn('flex-1 grid place-items-center text-[22px] font-semibold', cls)}>Aa</span>
+  return (
+    <span className="flex h-[72px] rounded-xl overflow-hidden ring-1 ring-inset ring-t/10">
+      {mode === 'system' ? <>{half('bg-white text-black')}{half('bg-black text-white')}</>
+        : mode === 'light' ? half('bg-white text-black') : half('bg-black text-white')}
+    </span>
+  )
+}
 
 export function AppearancePicker() {
   const [theme, setTheme] = useState(DEFAULT_THEME)
@@ -30,14 +41,19 @@ export function AppearancePicker() {
     <div className="flex flex-col gap-5">
       <div>
         <span className={labelCls}>Modo</span>
-        <div role="radiogroup" aria-label="Modo" className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-p2">
-          {MODES.map(({ key, label, Icon }) => (
-            <button key={key} type="button" role="radio" aria-checked={theme.mode === key} onClick={() => update({ mode: key })}
-              className={cn('min-h-11 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-colors',
-                theme.mode === key ? 'bg-p3 text-t' : 'text-mu hover:text-t')}>
-              <Icon size={16} aria-hidden /> {label}
-            </button>
-          ))}
+        <div role="radiogroup" aria-label="Modo" className="grid grid-cols-3 gap-2">
+          {MODES.map(({ key, label }) => {
+            const active = theme.mode === key
+            return (
+              <button key={key} type="button" role="radio" aria-checked={active} onClick={() => update({ mode: key })}
+                className="flex flex-col gap-2 text-left">
+                <span className={cn('block p-1 rounded-2xl ring-2 ring-inset transition-colors', active ? 'ring-t' : 'ring-transparent')}><ModeThumb mode={key} /></span>
+                <span className={cn('flex items-center justify-center gap-1 text-sm', active ? 'text-t font-medium' : 'text-mu')}>
+                  {active && <Check size={14} weight="bold" aria-hidden />}{label}
+                </span>
+              </button>
+            )
+          })}
         </div>
       </div>
 
@@ -48,7 +64,7 @@ export function AppearancePicker() {
             const active = theme.palette === pl.key
             return (
               <button key={pl.key} type="button" role="radio" aria-checked={active} onClick={() => update({ palette: pl.key })}
-                className={cn('p-1.5 rounded-[18px] text-left ring-1 ring-inset transition-colors', active ? 'ring-ac bg-p2' : 'ring-transparent bg-p2 hover:bg-p3')}>
+                className={cn('p-1.5 rounded-2xl text-left ring-1 ring-inset transition-colors', active ? 'ring-t bg-p2' : 'ring-transparent bg-p2 hover:bg-p3')}>
                 {/* Mini screen in that palette: background, a card, the accent */}
                 <span className="relative block h-14 rounded-[12px] overflow-hidden ring-1 ring-inset ring-white/10" style={{ background: pl.bg }}>
                   <span className="absolute left-1.5 right-1.5 top-1.5 h-5 rounded-md" style={{ background: pl.card }} />
@@ -69,7 +85,7 @@ export function AppearancePicker() {
             const active = theme.surface === key
             return (
               <button key={key} type="button" role="radio" aria-checked={active} onClick={() => update({ surface: key as Surface })}
-                className={cn('p-2 rounded-[20px] text-left transition-colors ring-1 ring-inset', active ? 'ring-ac bg-p2' : 'ring-transparent bg-p2 hover:bg-p3')}>
+                className={cn('p-2 rounded-2xl text-left transition-colors ring-1 ring-inset', active ? 'ring-t bg-p2' : 'ring-transparent bg-p2 hover:bg-p3')}>
                 {/* Tiny preview of the style */}
                 <span className={cn('relative block h-16 rounded-[14px] overflow-hidden', key === 'glass' ? 'bg-[radial-gradient(120%_90%_at_10%_0%,rgb(var(--c-ac)/0.55),transparent_60%),radial-gradient(90%_90%_at_100%_100%,rgb(var(--c-bl)/0.5),transparent_60%)] bg-p3' : 'bg-bg')}>
                   <span className={cn('absolute inset-x-2 top-2 h-6 rounded-lg', key === 'glass' ? 'bg-white/20 ring-1 ring-inset ring-white/25' : 'bg-p3')} />

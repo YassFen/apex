@@ -1,17 +1,15 @@
 'use client'
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { motion } from 'motion/react'
 import { Topbar } from '@/components/layout/Topbar'
-import { Card } from '@/components/ui/Card'
-import { Badge } from '@/components/ui/Badge'
+import { DayStrip, SectionHeader, type StripDay } from '@/components/ui/kit'
 import { Button } from '@/components/ui/Button'
 import { Field, labelCls } from '@/components/ui/Field'
 import { Modal, ModalActions } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Avatar, BoxTabs, Empty, MigrationNotice, selectCls } from '@/components/manage/ui'
-import { CalendarCheck, Check, X, Warning, UserPlus } from '@/components/ui/icons'
+import { CalendarCheck, Check, Plus, Users, X, Warning, UserPlus } from '@/components/ui/icons'
 import { createClient } from '@/lib/supabase/client'
 import { useShell } from '@/lib/hooks/useShell'
 import { addDaysISO, daysBetween, formatDateOnly } from '@/lib/utils/dates'
@@ -87,6 +85,16 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
   }
 
   const shownToCoach = (s: Session) => scope === 'all' || s.coachId === me || !s.coachId
+  // Ring per day: attended = full, booked (or classes to teach) = half.
+  const strip: StripDay[] = dates.map(d => {
+    const day = sessions.filter(x => x.date === d && !x.cancelled)
+    const mineSt = coachView ? [] : day.map(myStatus).filter(Boolean)
+    const teach = coachView ? day.filter(x => x.coachId === me) : []
+    const progress = coachView
+      ? (teach.length === 0 ? 0 : teach.every(x => started(x) && !bookings.some(b => b.slot_id === x.slotId && b.class_date === x.date && b.status === 'booked')) ? 1 : 0.5)
+      : (mineSt.length === 0 ? 0 : mineSt.every(x => x === 'attended') ? 1 : 0.5)
+    return { date: d, num: Number(d.slice(8)), label: d === today ? 'Hoy' : WEEKDAYS_SHORT[weekdayOf(d)], progress, dot: d === today }
+  })
   const list = sessions.filter(s => s.date === day && (!coachView || shownToCoach(s)))
   const activeSlots = slots.filter(s => s.is_active)
   const openSession = sessions.find(s => s.key === open) ?? null
@@ -94,7 +102,7 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
   return (
     <>
       <Topbar title={coachView ? 'Mis clases' : 'Clases'} profile={profile} />
-      <div className="p-4 lg:p-6 grid grid-cols-1 gap-4 max-w-2xl w-full">
+      <div className="p-4 lg:p-6 grid grid-cols-1 gap-5 max-w-2xl w-full">
         <BoxTabs boxes={boxes} current={box?.id ?? ''} base="/classes" />
         {missing && <MigrationNotice />}
 
@@ -105,86 +113,78 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
         ) : (
           <>
             {!coachView && !membership && upcoming && (
-              <Card className="flex items-center gap-4">
+              <div className="rounded-2xl bg-p p-4 flex items-center gap-4">
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-semibold text-mu">Tu plan</div>
-                  <div className="font-display text-xl font-bold tracking-tight truncate">{upcoming.plan_name}</div>
+                  <div className="text-sm text-mu">Tu plan</div>
+                  <div className="text-[19px] font-medium truncate">{upcoming.plan_name}</div>
                   <div className="text-sm mt-0.5 text-mu">Empieza el {formatDateOnly(upcoming.starts_on, { day: 'numeric', month: 'long' })}</div>
                 </div>
-                <Badge color="blue">Por empezar</Badge>
-              </Card>
+                <span className="px-2 py-1 rounded-md bg-p2 text-xs flex-shrink-0">Por empezar</span>
+              </div>
             )}
             {!coachView && membership && (
-              <Card className="flex items-center gap-4">
+              <div className="rounded-2xl bg-p p-4 flex items-center gap-4">
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-semibold text-mu">Tu plan</div>
-                  <div className="font-display text-xl font-bold tracking-tight truncate">{membership.plan_name}</div>
+                  <div className="text-sm text-mu">Tu plan</div>
+                  <div className="text-[19px] font-medium truncate">{membership.plan_name}</div>
                   <div className={cn('text-sm mt-0.5', state === 'expired' || state === 'no_classes' ? 'text-rd' : state === 'expiring' ? 'text-or' : 'text-mu')}>
                     {state === 'frozen' ? 'Congelado' : membership.ends_on < today ? `Venció el ${formatDateOnly(membership.ends_on, { day: 'numeric', month: 'short' })}`
                       : `Vence en ${daysBetween(today, membership.ends_on)} días`}
                     {left !== null ? ` · ${left} ${left === 1 ? 'clase' : 'clases'} por usar` : ''}
                   </div>
                 </div>
-                <Badge color={PLAN_STATE_META[state].color}>{PLAN_STATE_META[state].label}</Badge>
-              </Card>
+                <span className="px-2 py-1 rounded-md bg-p2 text-xs flex-shrink-0">{PLAN_STATE_META[state].label}</span>
+              </div>
             )}
 
             {coachView && (
               <Segmented id="classes-scope" value={scope} onChange={setScope} options={[['mine', 'Mis clases'], ['all', 'Todas las clases']]} />
             )}
 
-            <div className={cn('grid gap-1', coachView ? 'grid-cols-8' : 'grid-cols-7')}>
-              {dates.map(d => {
-                const on = d === day
-                const mineThatDay = sessions.some(s => s.date === d && (coachView ? s.coachId === me && !s.cancelled : !!myStatus(s)))
-                return (
-                  <button key={d} type="button" onClick={() => { playSound('tick'); setDay(d) }} aria-pressed={on}
-                    className={cn('relative isolate h-16 rounded-2xl flex flex-col items-center justify-center gap-0.5', on ? 'text-onac' : 'bg-p')}>
-                    {on && <motion.span layoutId="classes-day" className="absolute inset-0 -z-10 rounded-2xl bg-ac" transition={{ type: 'spring', stiffness: 380, damping: 30 }} />}
-                    <span className="text-[11px] font-semibold">{d === today ? 'Hoy' : d < today ? 'Ayer' : WEEKDAYS_SHORT[weekdayOf(d)]}</span>
-                    <span className="font-display text-lg font-bold leading-none tabular-nums">{Number(d.slice(8))}</span>
-                    <span className={cn('size-1.5 rounded-full', mineThatDay ? (on ? 'bg-onac' : 'bg-ac') : 'bg-transparent')} />
-                  </button>
-                )
-              })}
-            </div>
+            <DayStrip days={strip} selected={day} onSelect={d => { playSound('tick'); setDay(d) }} />
 
-            <ul className="flex flex-col gap-2">
+            <SectionHeader title={day === today ? 'Hoy' : (() => { const t = formatDateOnly(day, { weekday: 'long', day: 'numeric', month: 'short' }); return t.charAt(0).toUpperCase() + t.slice(1) })()} />
+
+            <ul className="flex flex-col gap-3">
               {list.length === 0 && <li className="text-center text-mu text-sm py-10">{coachView && scope === 'mine' ? 'No tienes clases asignadas este día. Mira "Todas las clases".' : 'Sin clases este día.'}</li>}
               {list.map(s => {
                 const mine = myStatus(s)
                 const full = s.booked >= s.capacity
                 const issue = issues.find(i => i.slot_id === s.slotId && i.class_date === s.date)
+                const [hh, mm] = s.time.split(':')
+                const coachName = nameOf(s.coachId)?.split(' ')[0] ?? 'Coach por confirmar'
+                const chip = s.cancelled ? 'Cancelada' : mine === 'attended' ? 'Asististe' : mine === 'waitlist' ? 'En espera' : mine ? 'Reservada' : full ? 'Llena' : started(s) ? 'Ya empezó' : null
                 return (
-                  <li key={s.key} className={cn('p-4 rounded-[20px] bg-p flex items-center gap-4', s.cancelled && 'opacity-60')}>
-                    <div className="w-14 flex-shrink-0">
-                      <div className="font-display text-2xl font-bold tabular-nums leading-none tracking-tight">{s.time}</div>
-                      <div className="text-[11px] text-fa mt-1">{s.durationMin} min</div>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-sm truncate">{s.name}</div>
-                      <div className="text-xs text-mu truncate">
-                        {s.cancelled ? `Cancelada${s.cancelReason ? ` · ${s.cancelReason}` : ''}` : coachView ? `${s.booked} de ${s.capacity} inscritos${s.waitlist ? ` · ${s.waitlist} en espera` : ''}`
-                          : `${nameOf(s.coachId)?.split(' ')[0] ?? 'Coach por confirmar'} · ${Math.max(0, s.capacity - s.booked)} cupos`}
+                  <li key={s.key} className={cn('grid grid-cols-[48px_minmax(0,1fr)] gap-3 items-start', s.cancelled && 'opacity-60')}>
+                    <span className="mt-3 h-7 rounded-full bg-p2 grid place-items-center text-xs tabular-nums">{Number(hh)}:{mm}</span>
+                    <div className="rounded-2xl bg-p p-4 flex items-center gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[17px] font-medium truncate">{s.name}</div>
+                        <div className="text-sm text-mu truncate">{coachName} · {s.durationMin} min</div>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                          <span className="px-2 py-1 rounded-md bg-p2 text-xs tabular-nums">{s.booked}/{s.capacity}<span className="text-mu"> cupos</span></span>
+                          {chip && <span className={cn('px-2 py-1 rounded-md bg-p2 text-xs', mine && !s.cancelled && 'text-gr', mine === 'waitlist' && 'text-or')}>{chip}</span>}
+                          {coachView && s.waitlist > 0 && <span className="px-2 py-1 rounded-md bg-p2 text-xs">{s.waitlist} en espera</span>}
+                          {s.cancelled && s.cancelReason && <span className="text-xs text-mu truncate">{s.cancelReason}</span>}
+                        </div>
+                        {issue && <div className="text-xs text-or mt-1.5">{issue.status === 'open' ? 'Avisaste que no puedes. Esperando reemplazo.' : 'Ya tiene reemplazo.'}</div>}
                       </div>
-                      {!s.cancelled && <div className="h-1 rounded-full bg-p3 overflow-hidden mt-2"><div className={cn('h-full rounded-full', full ? 'bg-or' : 'bg-ac')} style={{ width: `${Math.min(100, (s.booked / s.capacity) * 100)}%` }} /></div>}
-                      {issue && <div className="text-xs text-or mt-1.5">{issue.status === 'open' ? 'Avisaste que no puedes. Esperando reemplazo.' : 'Ya tiene reemplazo.'}</div>}
+                      {s.cancelled ? null : coachView ? (
+                        <button type="button" onClick={() => setOpen(s.key)} aria-label={`Lista de ${s.name} ${s.time}`}
+                          className="size-11 rounded-full bg-p2 grid place-items-center flex-shrink-0 active:scale-90 transition-transform"><Users size={18} aria-hidden /></button>
+                      ) : mine ? (
+                        <button type="button" disabled={busy === s.key || started(s)} onClick={() => setCancelling(s)} aria-label="Cancelar reserva"
+                          className="size-11 rounded-full bg-p2 grid place-items-center flex-shrink-0 active:scale-90 transition-transform disabled:opacity-40"><X size={18} aria-hidden /></button>
+                      ) : started(s) ? null : (
+                        <button type="button" disabled={busy === s.key} onClick={() => book(s)} aria-label={full ? 'Anotarme en la lista de espera' : 'Reservar'}
+                          className="size-11 rounded-full bg-t text-bg grid place-items-center flex-shrink-0 active:scale-90 transition-transform disabled:opacity-40"><Plus size={18} weight="bold" aria-hidden /></button>
+                      )}
                     </div>
-                    {s.cancelled ? null : coachView ? (
-                      <Button size="sm" variant="secondary" onClick={() => setOpen(s.key)}>Lista</Button>
-                    ) : mine ? (
-                      <button type="button" disabled={busy === s.key || started(s)} onClick={() => setCancelling(s)}
-                        className={cn('h-10 px-4 rounded-full text-xs font-bold flex items-center gap-1.5 flex-shrink-0', mine === 'waitlist' ? 'bg-or/15 text-or' : 'bg-gr/15 text-gr')}>
-                        {mine === 'waitlist' ? 'En espera' : <><Check size={14} weight="bold" /> Reservada</>}
-                      </button>
-                    ) : started(s) ? <span className="text-xs text-fa flex-shrink-0">Ya empezó</span> : (
-                      <Button size="sm" disabled={busy === s.key} variant={full ? 'secondary' : 'primary'} onClick={() => book(s)} className="flex-shrink-0">{full ? 'Lista de espera' : 'Reservar'}</Button>
-                    )}
                   </li>
                 )
               })}
             </ul>
-            {!coachView && <p className="text-xs text-mu text-center text-pretty">Toca una reserva para cancelarla antes de que empiece la clase.</p>}
+            {!coachView && <p className="text-xs text-mu text-center text-pretty">Toca la X de una reserva para cancelarla antes de que empiece la clase.</p>}
           </>
         )}
       </div>
@@ -253,24 +253,24 @@ function RosterSheet({ box, me, s, people, bookings, issue, started, onClose }: 
         subtitle={`${s.booked} de ${s.capacity} inscritos${canMark ? '. Marca quién vino.' : ''}`}>
         <div className="flex flex-col gap-4">
           {canMark && pending.length > 0 && (
-            <Button variant="secondary" disabled={busy} onClick={markAll}><Check size={16} weight="bold" /> Marcar todos presentes</Button>
+            <button type="button" disabled={busy} onClick={markAll} className="h-12 rounded-full bg-t text-bg font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.97] transition-transform disabled:opacity-50"><Check size={16} weight="bold" /> Marcar todos presentes</button>
           )}
           {sorted.length === 0 ? <p className="text-sm text-mu">Nadie se ha inscrito todavía.</p> : (
-            <ul className="flex flex-col gap-1.5">
+            <ul className="rounded-2xl bg-p2 overflow-hidden divide-y divide-[var(--ln)]">
               {sorted.map(b => {
                 const p = who(b.user_id)
                 return (
-                  <li key={b.id} className="flex items-center gap-2.5 p-2 rounded-xl bg-p2">
+                  <li key={b.id} className="flex items-center gap-3 px-3 min-h-[60px]">
                     <Avatar name={p?.name ?? '?'} src={p?.avatar} size={36} />
-                    <span className="text-sm font-medium flex-1 truncate">{p?.name ?? 'Persona'}</span>
+                    <span className="text-[16px] flex-1 truncate">{p?.name ?? 'Persona'}</span>
                     {b.status === 'waitlist' ? <span className="text-xs font-semibold text-or pr-2">En espera</span> : canMark ? (
                       <div className="flex gap-1">
                         <button type="button" disabled={busy} aria-label="Asistió" aria-pressed={b.status === 'attended'}
                           onClick={() => call(supabase.rpc('mark_attendance', { p_booking: b.id, p_status: b.status === 'attended' ? 'booked' : 'attended' }))}
-                          className={cn('size-10 rounded-full grid place-items-center', b.status === 'attended' ? 'bg-gr text-white' : 'bg-p3 text-mu')}><Check size={18} weight="bold" /></button>
+                          className={cn('size-10 rounded-full grid place-items-center', b.status === 'attended' ? 'bg-t text-bg' : 'bg-p text-mu')}><Check size={18} weight="bold" /></button>
                         <button type="button" disabled={busy} aria-label="No vino" aria-pressed={b.status === 'no_show'}
                           onClick={() => call(supabase.rpc('mark_attendance', { p_booking: b.id, p_status: b.status === 'no_show' ? 'booked' : 'no_show' }))}
-                          className={cn('size-10 rounded-full grid place-items-center', b.status === 'no_show' ? 'bg-rd text-white' : 'bg-p3 text-mu')}><X size={18} weight="bold" /></button>
+                          className={cn('size-10 rounded-full grid place-items-center', b.status === 'no_show' ? 'bg-rd text-white' : 'bg-p text-mu')}><X size={18} weight="bold" /></button>
                       </div>
                     ) : <span className="text-xs text-mu pr-2">Inscrito</span>}
                   </li>
