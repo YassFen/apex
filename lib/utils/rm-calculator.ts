@@ -84,3 +84,27 @@ export function warmupSets(target: number, bar: number, unit: Unit): { weight: n
 
 export const toUnit = (lb: number, unit: Unit) => unit === 'kg' ? lb * 0.453592 : lb
 export const fromUnit = (v: number, unit: Unit) => unit === 'kg' ? v / 0.453592 : v
+
+/* ── Estimates (unrounded) ───────────────────────────────────────────────── */
+
+/** Epley, unrounded: weight × (1 + reps/30). */
+export const epley1RM = (weight: number, reps: number) => (reps <= 1 ? weight : weight * (1 + reps / 30))
+
+/** Brzycki, unrounded: weight × 36 / (37 − reps). Only meaningful below 37 reps. */
+export const brzycki1RM = (weight: number, reps: number) => (reps <= 1 ? weight : weight * 36 / (37 - Math.min(reps, 36)))
+
+/** Rounds to the nearest multiple of `step` (any unit). */
+export const roundToStep = (v: number, step: number) => (step > 0 ? Math.round(v / step) * step : v)
+
+/** Warm-up ramp toward `target`: bar×10, then 40/60/75/85 % with fewer reps. Weights snap to `step`. */
+export function warmupRamp(target: number, bar: number, step: number): { weight: number; reps: number; pct: number }[] {
+  if (target <= bar) return []
+  const sets = [{ weight: bar, reps: 10, pct: Math.round((bar / target) * 100) }]
+  const ramp: [number, number][] = [[0.4, 5], [0.6, 3], [0.75, 2], [0.85, 1]]
+  for (const [p, reps] of ramp) {
+    const w = Math.max(roundToStep(target * p, step), bar)
+    if (w <= sets[sets.length - 1].weight || w >= target) continue
+    sets.push({ weight: w, reps, pct: Math.round(p * 100) })
+  }
+  return sets
+}

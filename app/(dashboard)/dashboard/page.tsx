@@ -11,6 +11,9 @@ import { redirect } from 'next/navigation'
 import { DashboardDispatcher } from '@/components/layout/DashboardDispatcher'
 import { pickCoachBox } from '@/lib/utils/coach-boxes'
 import type { Banner } from '@/lib/utils/banners'
+import { toPastLifts, toPrEntries } from '@/lib/utils/load-history'
+import { loadWellness, type Wellness } from '@/components/wellness/data'
+import type { TipsData } from '@/components/athlete/AthleteDashboard'
 import type { Profile, Box, Movement } from '@/lib/types/database'
 
 export default async function DashboardPage() {
@@ -29,6 +32,7 @@ export default async function DashboardPage() {
   let todayResults = 0
   let recentMembers: { id: string; name: string; avatar: string | null; joinedAt: string }[] = []
   let coachActivity: CoachActivity = { days: [], inactive: [] }
+  let wellness: Wellness | null = null
 
   if (profile.role !== 'athlete') {
     coachBox = (await pickCoachBox(supabase, user.id)).box
@@ -43,6 +47,7 @@ export default async function DashboardPage() {
         .neq('user_id', user.id) // the coach is a member of their own box; don't count them
       athleteCount = count ?? 0
 
+      wellness = await loadWellness(supabase, coachBox.id, 7)
       // Today's WOD, the roster, and the last 30 days of results for activity + retention.
       const today = todayISO()
       const since30 = addDaysISO(today, -30)
@@ -145,6 +150,22 @@ export default async function DashboardPage() {
     .gte('recorded_at', new Date(Date.now() - 60 * 86_400_000).toISOString())
   const resultDates = ((rawResultDays ?? []) as any[]).map(r => r.recorded_at as string)
 
+  // Inputs for the "Consejos" widget (bounded; a missing table just yields no tip).
+  const [fbRes, liftRes] = await Promise.all([
+    supabase.from('wod_feedback').select('effort, pain, created_at').eq('user_id', user.id).order('created_at', { ascending: false }).limit(10),
+    supabase.from('wod_results').select('result_value, recorded_at, daily_wods(id, box_id, scheduled_for, movements)')
+      .eq('user_id', user.id).eq('result_type', 'weight').gte('recorded_at', new Date(Date.now() - 21 * 86_400_000).toISOString())
+      .order('recorded_at', { ascending: false }).limit(20),
+  ])
+  const tipsData: TipsData = {
+    feedback: fbRes.error ? [] : ((fbRes.data ?? []) as any[]).map(f => ({ effort: Number(f.effort) || 0, pain: String(f.pain ?? 'none'), date: String(f.created_at).slice(0, 10) })),
+    // Only past results with a single lift in the WOD tell us which lift the weight was.
+    recentLifts: liftRes.error ? [] : toPastLifts((liftRes.data ?? []) as any[], profile.preferred_unit ?? 'kg')
+      .filter(w => w.movements.filter(m => m.lift).length === 1)
+      .map(w => ({ name: w.movements.find(m => m.lift)?.name ?? '', valueLb: w.valueLb, date: w.date })).filter(l => l.name),
+    prs: toPrEntries(((rawPrs ?? []) as any[])),
+  }
+
   // Next competition the athlete is going to (or their box's), with readiness from their records.
   const today = todayISO()
   let nextEvent: NextEvent | null = null
@@ -211,6 +232,8 @@ export default async function DashboardPage() {
       logDates={logs.map(l => l.logged_on as string)}
       goalsMissing={!!goalsRes.error}
       banners={banners}
+      tipsData={tipsData}
+      wellness={wellness}
     />
   )
 }

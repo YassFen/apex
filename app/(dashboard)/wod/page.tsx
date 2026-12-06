@@ -4,6 +4,8 @@ import { addDaysISO, todayISO } from '@/lib/utils/dates'
 import { WEEKDAYS_SHORT } from '@/lib/utils/schedule'
 import { redirect } from 'next/navigation'
 import { WodView } from '@/components/wod/WodView'
+import { toPastLifts, toPrEntries, type LoadHistory } from '@/lib/utils/load-history'
+import { shouldAskCheckin } from '@/components/wellness/data'
 import type { Profile } from '@/lib/types/database'
 
 export default async function WodPage({ searchParams }: { searchParams: Promise<{ box?: string; time?: string; rounds?: string; date?: string }> }) {
@@ -112,8 +114,27 @@ export default async function WodPage({ searchParams }: { searchParams: Promise<
   const names = ((wod?.movements ?? []) as any[]).map(m => String(m.name ?? '')).filter(Boolean)
   const { data: library } = names.length ? await supabase.from('movements').select('*').in('name', names) : { data: [] as any[] }
 
+  // "La última vez": past weight results of this box and the athlete's lifts with a load (bounded). Empty when a table is missing.
+  let loadHistory: LoadHistory | undefined
+  if (wod && names.length > 0) {
+    const [pastRes, prRes] = await Promise.all([
+      supabase.from('wod_results').select('result_value, recorded_at, daily_wods(id, box_id, scheduled_for, movements)')
+        .eq('user_id', user.id).eq('result_type', 'weight').gte('recorded_at', `${addDaysISO(wod.scheduled_for ?? selected, -120)}T00:00:00Z`)
+        .order('recorded_at', { ascending: false }).limit(60),
+      supabase.from('pr_records').select('value_lb, metric, recorded_at, movements(name)')
+        .eq('user_id', user.id).in('metric', ['1rm', '2rm', '3rm']).order('recorded_at', { ascending: false }).limit(400),
+    ])
+    loadHistory = {
+      wods: pastRes.error ? [] : toPastLifts((pastRes.data ?? []) as any[], profile.preferred_unit ?? 'kg', { boxId: wod.box_id, before: wod.scheduled_for ?? selected }),
+      prs: prRes.error ? [] : toPrEntries((prRes.data ?? []) as any[]),
+    }
+  }
+  const askCheckin = await shouldAskCheckin(supabase, profile as any, today)
+
   return (
     <WodView
+      loadHistory={loadHistory}
+      askCheckin={askCheckin}
       library={(library ?? []) as any[]}
       key={wod?.id ?? 'none'}
       profile={profile}

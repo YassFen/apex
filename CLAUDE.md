@@ -407,3 +407,14 @@ All Supabase queries, TypeScript types, and business logic live in `lib/` and pa
 - **017 security**: movement names unique per box, staff can enter box-event results, `event_results` must match its workout's event, `wod_results` edit guard, clients can't set `is_pr`, XP only for activity logged within 7 days, podium XP only when staff set the place, global ranking needs `profile_public`. Don't re-run 003/004 after 017.
 - Every heavy screen has a `loading.tsx` (taps feel instant); server pages run independent queries with `Promise.all`. `requirePlatformAdmin` is `cache()`d. The demo client supports `range`, `ilike` and `embed(count)`.
 - Supabase files to paste: `supabase/ACTUALIZAR_1_de_2.sql` (014+015) and `ACTUALIZAR_2_de_2.sql` (016+017).
+
+### Wellness, load history, offline and calculator (018)
+
+- **018 wellness**: `wod_feedback` (after logging a WOD: effort 1–5, conexión 1–3, pain none/tension/pain + `pain_areas`, note; only the athlete and staff of the box read it; `box_id` filled by trigger) and `daily_checkins` (sueño/energía/dolor muscular, one per day; `profiles.checkin_enabled` turns it off; Settings → Entrenamiento). Coaches read `box_wellness(box, days)` (pain by area, effort per day, hard streaks, today's check-ins; never notes) in the coach home widget `wellness` and at the top of `/coach/athletes`. Demo mirror: `lib/demo/wellness.ts`.
+- **La última vez** (`lib/utils/load-history.ts`, `components/wellness/LastTimeCard.tsx` on `/wod`): last load of each lift (past WOD weight result, else `pr_records`) with its % of the 1RM at that date vs today's prescribed load and %.
+- **Tips** (`lib/utils/tips.ts`, home widget `tips`): new RM, heavy week/pain → escalar, streak at risk, coming back.
+- **Offline**: `lib/utils/offline-queue.ts` queues WOD results, feedback and PRs in localStorage when there's no signal; `components/layout/OfflineSync.tsx` uploads them when the connection returns.
+- **Steppers**: `components/ui/NumberStepper.tsx` (− / + with long-press) in WodResultModal, PRModal and the calculator.
+- **Calculator** (`/calc`, `RMCalcView`): pick a lift from your records or estimate (Epley/Brzycki), % chips + slider, rounding, plates per side with bar/collars, % table, warm-up ramp, "Guardar como RM".
+- Supabase file: `supabase/ACTUALIZAR_3_bienestar.sql` (018).
+- Reference apps (MacroFactor, Iron Fit) are inspiration for specific parts only; the home widgets and the floating bottom capsule stay as they are.

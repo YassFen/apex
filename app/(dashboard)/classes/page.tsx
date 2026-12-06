@@ -4,6 +4,7 @@ import { getUser, getProfile } from '@/lib/supabase/session'
 import { ClassesView } from '@/components/classes/ClassesView'
 import { addDaysISO, todayISO } from '@/lib/utils/dates'
 import { isMissingTable } from '@/lib/utils/errors'
+import { shouldAskCheckin } from '@/components/wellness/data'
 import { selectAll } from '@/lib/utils/admin-box'
 import { currentMembership, upcomingMembership } from '@/lib/utils/membership'
 import type { Box, ClassBooking, ClassOverride, ClassSlot, CoachIssue, Membership } from '@/lib/types/database'
@@ -44,6 +45,7 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
     supabase.from('coach_issues').select('*').eq('box_id', boxId).eq('coach_id', user.id).gte('class_date', from),
   ])
   const memberships = (msRes.data ?? []) as Membership[]
+  const askCheckin = await shouldAskCheckin(supabase, profile as any, today)
 
   return (
     <ClassesView
@@ -56,6 +58,7 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
       upcoming={upcomingMembership(memberships, today)}
       issues={(isRes.data ?? []) as CoachIssue[]}
       missing={isMissingTable(slotsRes.error)}
+      askCheckin={askCheckin}
     />
   )
 }

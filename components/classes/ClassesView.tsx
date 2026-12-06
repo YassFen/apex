@@ -17,6 +17,7 @@ import { PLAN_STATE_META, classesLeft, planState } from '@/lib/utils/membership'
 import { WEEKDAYS, WEEKDAYS_SHORT, buildSessions, hasStarted, nowHM, weekdayOf, type Session } from '@/lib/utils/schedule'
 import { Segmented } from '@/components/ui/motion'
 import { friendlyError } from '@/lib/utils/errors'
+import { CheckinCard } from '@/components/wellness/CheckinCard'
 import { playSound } from '@/lib/utils/sound'
 import { cn } from '@/lib/utils/cn'
 import type { PersonLite } from '@/components/manage/ScheduleView'
@@ -37,9 +38,9 @@ const STAFF_REASONS: Record<string, string> = {
   too_late: 'Esa clase ya empezó.',
 }
 
-export function ClassesView({ profile, me, boxes, box, staff, today, slots, overrides, bookings, people, membership, upcoming, issues, missing }: {
+export function ClassesView({ profile, me, boxes, box, staff, today, slots, overrides, bookings, people, membership, upcoming, issues, missing, askCheckin = false }: {
   profile: Profile; me: string; boxes: Box[]; box: Box | null; staff: boolean; today: string
-  slots: ClassSlot[]; overrides: ClassOverride[]; bookings: ClassBooking[]; people: PersonLite[]; membership: Membership | null; upcoming: Membership | null; issues: CoachIssue[]; missing: boolean
+  slots: ClassSlot[]; overrides: ClassOverride[]; bookings: ClassBooking[]; people: PersonLite[]; membership: Membership | null; upcoming: Membership | null; issues: CoachIssue[]; missing: boolean; askCheckin?: boolean
 }) {
   const { viewMode } = useShell()
   const router = useRouter()
@@ -105,6 +106,7 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
       <div className="p-4 lg:p-6 grid grid-cols-1 gap-5 max-w-2xl w-full">
         <BoxTabs boxes={boxes} current={box?.id ?? ''} base="/classes" />
         {missing && <MigrationNotice />}
+        {askCheckin && !coachView && <CheckinCard userId={me} today={today} />}
 
         {!box ? (
           <Empty icon={<CalendarCheck size={26} />} title="Únete a un box para reservar" body="Con el código de invitación de tu box verás aquí sus clases y tu plan." />

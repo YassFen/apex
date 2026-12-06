@@ -6,6 +6,10 @@ import { Button } from '@/components/ui/Button'
 import { parseWeightToLb, lbToKg } from '@/lib/utils/units'
 import { todayISO, toDateInput, dateInputToTimestamp } from '@/lib/utils/dates'
 import { friendlyError } from '@/lib/utils/errors'
+import { NumberStepper } from '@/components/ui/NumberStepper'
+import { useToast } from '@/components/ui/Toast'
+import { enqueue, isNetworkError, isOffline } from '@/lib/utils/offline-queue'
+import { isDemoBrowser } from '@/lib/demo/client'
 import type { Profile, Movement, MovementCategory } from '@/lib/types/database'
 import type { Celebration, CelebrationKind } from '@/components/athlete/RmCelebrationModal'
 
@@ -48,6 +52,7 @@ const CAT_LABELS: Record<MovementCategory, string> = {
 
 export function PRModal({ profile, onClose, onSaved, editingPr }: Props) {
   const supabase = createClient()
+  const { fire } = useToast()
   const isEditing = !!editingPr
   const [movements, setMovements] = useState<Movement[]>([])
   const [movId, setMovId]         = useState(editingPr?.movement_id ?? '')
@@ -124,12 +129,25 @@ export function PRModal({ profile, onClose, onSaved, editingPr }: Props) {
     setError('')
     setSaving(true)
 
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) { setSaving(false); return }
+    const demo = isDemoBrowser()
+    let userId: string | null = null
+    try {
+      if (!isOffline() || demo) {
+        const { data: { user } } = await supabase.auth.getUser()
+        userId = user?.id ?? null
+      } else {
+        const { data: { session } } = await supabase.auth.getSession()
+        userId = session?.user?.id ?? null
+      }
+    } catch {
+      try { const { data: { session } } = await supabase.auth.getSession(); userId = session?.user?.id ?? null } catch { /* no session */ }
+    }
+    if (!userId) { setSaving(false); return }
+    const user = { id: userId }
 
     let valueLb = 0
     if (isWeight) {
-      const num = Number(weight)
+      const num = Number(weight.replace(',', '.'))
       if (!num || num <= 0) { setError('Ingresa un peso válido'); setSaving(false); return }
       valueLb = parseWeightToLb(num, unit)
     } else if (isReps) {
@@ -164,8 +182,18 @@ export function PRModal({ profile, onClose, onSaved, editingPr }: Props) {
       notes:       notes || null,
     }
 
+    const queueIt = () => {
+      enqueue(isEditing
+        ? { table: 'pr_records', op: 'upsert', onConflict: 'id', values: { ...payload, id: editingPr.id } }
+        : { table: 'pr_records', op: 'insert', values: { ...payload, is_pr: false } })
+      setSaving(false)
+      fire('Sin señal: lo guardamos en tu teléfono y se sube solo cuando vuelva la conexión.', 'info')
+      onClose()
+    }
+    if (!demo && isOffline()) { queueIt(); return }
+
     // Fetch previous best to decide celebration
-    const { data: prevBest } = await supabase
+    const { data: prevBest, error: prevErr } = await supabase
       .from('pr_records')
       .select('value_lb')
       .eq('user_id', user.id)
@@ -174,10 +202,13 @@ export function PRModal({ profile, onClose, onSaved, editingPr }: Props) {
       .eq('is_pr', true)
       .maybeSingle()
 
+    if (prevErr && !demo && isNetworkError(prevErr)) { queueIt(); return }
+
     const { error: dbErr } = isEditing
       ? await supabase.from('pr_records').update(payload).eq('id', editingPr.id).eq('user_id', user.id)
       : await supabase.from('pr_records').insert({ ...payload, is_pr: false })
 
+    if (dbErr && !demo && isNetworkError(dbErr)) { queueIt(); return }
     setSaving(false)
     if (dbErr) { setError(friendlyError(dbErr.message)); return }
 
@@ -322,15 +353,14 @@ export function PRModal({ profile, onClose, onSaved, editingPr }: Props) {
 
         {/* ── Weight input ── */}
         {isWeight && (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-col gap-3">
             <div>
-              <label className="block text-xs text-mu font-semibold mb-1.5">
+              <label htmlFor="pr-weight" className="block text-xs text-mu font-semibold mb-1.5">
                 {category === 'gymnastics' ? 'Peso añadido' : 'Carga'} ({unit})
               </label>
-              <input type="number" required step="any" min="0.5" value={weight}
-                onChange={e => setWeight(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-p3 border border-[var(--ln)] text-t outline-none focus:border-ac font-display text-3xl font-bold tracking-tight"
-                placeholder="0" />
+              <NumberStepper id="pr-weight" label={`Carga (${unit})`} decimal required value={weight} onChange={setWeight}
+                step={unit === 'lb' ? 5 : 2.5}
+                inputClassName="w-full px-3 py-2.5 rounded-xl bg-p3 border border-[var(--ln)] text-t outline-none focus:border-ac font-display text-3xl font-bold text-center tracking-tight tabular-nums" />
             </div>
             <div>
               <label className="block text-xs text-mu font-semibold mb-1.5">Unidad</label>
@@ -352,10 +382,8 @@ export function PRModal({ profile, onClose, onSaved, editingPr }: Props) {
             <label className="block text-xs text-mu font-semibold mb-1.5">
               Repeticiones máximas consecutivas <span className="text-fa normal-case">(reps)</span>
             </label>
-            <input type="number" required step="1" min="1" value={reps}
-              onChange={e => setReps(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl bg-p3 border border-[var(--ln)] text-t outline-none focus:border-ac font-display text-5xl font-bold text-center tracking-tight"
-              placeholder="0" />
+            <NumberStepper label="Repeticiones máximas" required value={reps} onChange={setReps} step={1}
+              inputClassName="w-full px-3 py-2.5 rounded-xl bg-p3 border border-[var(--ln)] text-t outline-none focus:border-ac font-display text-5xl font-bold text-center tracking-tight tabular-nums" />
           </div>
         )}
 
@@ -365,10 +393,8 @@ export function PRModal({ profile, onClose, onSaved, editingPr }: Props) {
             <label className="block text-xs text-mu font-semibold mb-1.5">
               Calorías máximas <span className="text-fa normal-case">(cal)</span>
             </label>
-            <input type="number" required step="1" min="1" value={calories}
-              onChange={e => setCalories(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl bg-p3 border border-[var(--ln)] text-t outline-none focus:border-ac font-display text-5xl font-bold text-center tracking-tight"
-              placeholder="0" />
+            <NumberStepper label="Calorías máximas" required value={calories} onChange={setCalories} step={1}
+              inputClassName="w-full px-3 py-2.5 rounded-xl bg-p3 border border-[var(--ln)] text-t outline-none focus:border-ac font-display text-5xl font-bold text-center tracking-tight tabular-nums" />
           </div>
         )}
 

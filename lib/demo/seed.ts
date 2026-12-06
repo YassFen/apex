@@ -405,7 +405,38 @@ export function buildSeed(today: string): Store {
       replied_at: iso(addDaysISO(today, -1), '11:00'), seen_reply: false, created_at: iso(addDaysISO(today, -2), '18:00') },
   ]
 
+  /* ── Wellness (018): how the WOD felt over the last week + today's check-ins ── */
+  profiles.forEach(pr => { pr.checkin_enabled = pr.id !== 'demo-ath-20' })
+  const wod_feedback: Row[] = []
+  const recentWods = daily_wods.filter(w => w.box_id === BOX && w.scheduled_for <= today && w.scheduled_for >= addDaysISO(today, -6))
+  const FB_ATHLETES = ['demo-ath-0', 'demo-ath-1', 'demo-ath-2', 'demo-ath-3', 'demo-ath-4', 'demo-ath-5', 'demo-ath-6', 'demo-ath-7']
+  // demo-ath-0 and demo-ath-5: shoulder pain; demo-ath-3: knee tension; demo-ath-2: four hard sessions in a row.
+  const SPECIAL = new Set(['demo-ath-0', 'demo-ath-2', 'demo-ath-3', 'demo-ath-5'])
+  recentWods.forEach((w, wi) => {
+    const recent = wi >= recentWods.length - 2
+    FB_ATHLETES.forEach((uid, ai) => {
+      if (!SPECIAL.has(uid) && (ai + wi) % 4 === 3) return
+      if (w.scheduled_for === today && ai > 3) return // today only the early classes have answered
+      const effort = uid === 'demo-ath-2' ? (wi === 0 ? 3 : 4 + (wi % 2)) : 2 + ((ai * 7 + wi * 3) % 3)
+      let pain = 'none', pain_areas: string[] = [], note: string | null = null
+      if (recent && uid === 'demo-ath-0') { pain = 'pain'; pain_areas = ['hombro']; note = 'Me molestó el hombro derecho en los kipping.' }
+      if (recent && uid === 'demo-ath-5') { pain = wi === recentWods.length - 1 ? 'pain' : 'tension'; pain_areas = ['hombro', 'codo'] }
+      if (recent && uid === 'demo-ath-3') { pain = 'tension'; pain_areas = ['rodilla'] }
+      wod_feedback.push({
+        id: `fb-${w.id}-${uid}`, daily_wod_id: w.id, user_id: uid, box_id: BOX, effort, feel: 1 + ((ai + wi) % 3),
+        pain, pain_areas, note, created_at: iso(w.scheduled_for, w.scheduled_for === today ? '08:20' : '20:30'), updated_at: iso(w.scheduled_for, w.scheduled_for === today ? '08:20' : '20:30'),
+      })
+    })
+  })
+  const daily_checkins: Row[] = ([
+    ['demo-ath-0', 2, 2, 3], ['demo-ath-1', 3, 3, null], ['demo-ath-2', 1, 1, 3],
+    ['demo-ath-3', 2, 1, 2], ['demo-ath-4', 3, 2, 1], ['demo-ath-6', 1, 2, null],
+  ] as [string, number, number, number | null][]).map(([user_id, sleep, energy, soreness], i) => ({
+    id: `chk-${user_id}-${today}`, user_id, day: today, sleep, energy, soreness, created_at: iso(today, `0${6 + (i % 3)}:${10 + i * 7}`),
+  }))
+
   return {
+    wod_feedback, daily_checkins,
     banners, support_tickets,
     platform_admins: [{ user_id: DEMO_USER_ID, created_at: iso(today) }], app_error_status: [],
     admin_audit_log: [{ id: 'audit-1', admin_id: DEMO_USER_ID, action: 'box_plan', target: 'Rocca Box Viña', detail: { from: 'pro', to: 'free' }, created_at: iso(addDaysISO(today, -6)) }],

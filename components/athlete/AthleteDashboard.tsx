@@ -23,6 +23,9 @@ import { HeroRings } from '@/components/home/HeroRings'
 import { GenerateWodSheet } from '@/components/home/GenerateWodSheet'
 import { ActivityHeatmap } from '@/components/home/ActivityHeatmap'
 import { LogSheet, type LogTab } from '@/components/training/LogSheet'
+import { TipsCards } from '@/components/wellness/TipsCards'
+import { computeTips } from '@/lib/utils/tips'
+import type { PrEntry } from '@/lib/utils/load-history'
 import { createClient } from '@/lib/supabase/client'
 import { toDateInput, todayISO, formatDateOnly } from '@/lib/utils/dates'
 import { WOD_TYPE_META } from '@/lib/utils/wod-types'
@@ -41,9 +44,10 @@ interface PR {
 }
 
 export type TodayWod = { title: string; type: string; durationMins: number | null; myResult: string | null; boxId?: string }
+export type TipsData = { feedback: { effort: number; pain: string; date: string }[]; recentLifts: { name: string; valueLb: number; date: string }[]; prs: PrEntry[] }
 export type GoalProgress = { id: string; movement: string; target: number; unit: string; period: string; done: number }
 
-type WidgetId = 'hero' | 'today' | 'nextEvent' | 'goals' | 'week' | 'highlights' | 'strength' | 'heatmap' | 'records' | 'stats' | 'links' | 'challenges'
+type WidgetId = 'hero' | 'today' | 'nextEvent' | 'goals' | 'week' | 'highlights' | 'strength' | 'heatmap' | 'records' | 'stats' | 'links' | 'challenges' | 'tips'
 
 const WIDGETS: Record<WidgetId, { label: string; desc: string }> = {
   hero:       { label: 'Tu estado',            desc: 'Recuperación muscular, semana y preparación' },
@@ -57,9 +61,10 @@ const WIDGETS: Record<WidgetId, { label: string; desc: string }> = {
   heatmap:    { label: 'Constancia',           desc: 'Mapa de días entrenados' },
   records:    { label: 'Tus récords',          desc: 'Tus últimas mejores marcas' },
   stats:      { label: 'Números',              desc: 'Registros y récords vigentes' },
+  tips:       { label: 'Consejos',             desc: 'Sugerencias según cómo vienes entrenando' },
   links:      { label: 'Accesos rápidos',      desc: 'Historial, competencias, ejercicios, calculadora' },
 }
-const ORDER: WidgetId[] = ['hero', 'today', 'nextEvent', 'challenges', 'goals', 'week', 'highlights', 'strength', 'heatmap', 'records', 'stats', 'links']
+const ORDER: WidgetId[] = ['hero', 'today', 'nextEvent', 'challenges', 'goals', 'week', 'highlights', 'strength', 'heatmap', 'records', 'stats', 'links', 'tips']
 
 const DEFAULT_KPI = ['Deadlift', 'Back Squat', 'Snatch', 'Clean & Jerk']
 const KPI_STORAGE_KEY = 'apex.dashboard.kpis'
@@ -86,11 +91,12 @@ function computeStreakDays(days: Set<string>): number {
   return streak
 }
 
-export function AthleteDashboard({ profile, prs, movements = [], today = null, hasBox = false, resultDates = [], nextEvent = null, hits = [], goals = [], logDates = [], goalsMissing = false, challenges = null, banners = null }: {
+export function AthleteDashboard({ profile, prs, movements = [], today = null, hasBox = false, resultDates = [], nextEvent = null, hits = [], goals = [], logDates = [], goalsMissing = false, challenges = null, banners = null, tipsData }: {
   profile: Profile; prs: PR[]; movements?: Movement[]; today?: TodayWod | null; hasBox?: boolean; resultDates?: string[]
   nextEvent?: NextEvent | null; hits?: Hit[]; goals?: GoalProgress[]; logDates?: string[]; goalsMissing?: boolean
   challenges?: ChallengeSummary[] | null
   banners?: React.ReactNode
+  tipsData?: TipsData
 }) {
   const router = useRouter()
   const { fire } = useToast()
@@ -164,6 +170,11 @@ export function AthleteDashboard({ profile, prs, movements = [], today = null, h
     goals: goals.map(g => ({ id: g.id, movement: g.movement, target: g.target, done: g.done, period: g.period })),
     challenges: (challenges ?? []).map(c => ({ id: c.id, title: c.title, target: c.target, myTotal: c.myTotal, joined: c.joined })),
   }), [hits, unit, streak, week, nextEvent, maxesLb, goals, challenges])
+
+  const tips = useMemo(() => tipsData ? computeTips({
+    today: todayISO(), unit, prs: tipsData.prs, recentLifts: tipsData.recentLifts, feedback: tipsData.feedback,
+    activeDays: [...activeDays], todayWod: today ? { logged: !!today.myResult, boxId: today.boxId } : null,
+  }) : [], [tipsData, unit, activeDays, today])
 
   function renderWidget(id: WidgetId) {
     switch (id) {
@@ -335,6 +346,8 @@ export function AthleteDashboard({ profile, prs, movements = [], today = null, h
             </Card>
           </div>
         )
+      case 'tips':
+        return <TipsCards tips={tips} />
       case 'links':
         return (
           <div className="grid grid-cols-2 gap-2.5">

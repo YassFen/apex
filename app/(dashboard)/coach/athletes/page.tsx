@@ -3,6 +3,7 @@ import { getUser, getProfile } from '@/lib/supabase/session'
 import { redirect } from 'next/navigation'
 import { AthletesView, type AthleteRow } from '@/components/coach/AthletesView'
 import type { Profile } from '@/lib/types/database'
+import { loadWellness } from '@/components/wellness/data'
 import { pickCoachBox } from '@/lib/utils/coach-boxes'
 
 const WINDOW_DAYS = 30
@@ -49,6 +50,10 @@ export default async function AthletesPage() {
     activity.set(r.user_id, a)
   }
 
+  const wellness = await loadWellness(supabase, box.id, 7)
+  const pain: Record<string, string> = {}
+  for (const a of wellness?.pain ?? []) for (const x of a.people) if (pain[x.id] !== 'pain') pain[x.id] = x.level === 'pain' ? 'pain' : 'tension'
+
   const rows: AthleteRow[] = ((rawMembers ?? []) as any[]).map(m => ({
     id: m.user_id,
     name: m.profiles?.full_name ?? 'Atleta',
@@ -60,7 +65,8 @@ export default async function AthletesPage() {
     wods30: activity.get(m.user_id)?.count ?? 0,
     lastResultAt: activity.get(m.user_id)?.last || null,
     isMe: m.user_id === user.id,
+    pain: pain[m.user_id] === 'pain' ? 'pain' : pain[m.user_id] === 'tension' ? 'tension' : null,
   }))
 
-  return <AthletesView profile={profile} box={box} rows={rows} wodsPublished={wodIds.length} />
+  return <AthletesView profile={profile} box={box} rows={rows} wodsPublished={wodIds.length} wellness={wellness} />
 }

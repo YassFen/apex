@@ -16,6 +16,8 @@ import type { Profile, Box } from '@/lib/types/database'
 import { NextEventCard, type NextEvent } from '@/components/calendar/NextEventCard'
 import { WidgetBoard } from '@/components/home/WidgetBoard'
 import { ChallengesWidget } from '@/components/challenges/ChallengesWidget'
+import { WellnessCard } from '@/components/wellness/WellnessCard'
+import type { Wellness } from '@/components/wellness/data'
 import { motion } from 'motion/react'
 import { formatDateOnly as fmtDay } from '@/lib/utils/dates'
 import type { ChallengeSummary } from '@/lib/utils/challenges'
@@ -36,6 +38,7 @@ interface Props {
   activity?: CoachActivity
   challenges?: ChallengeSummary[] | null
   banners?: React.ReactNode
+  wellness?: Wellness | null
 }
 
 const TOOLS = [
@@ -44,7 +47,7 @@ const TOOLS = [
   { href: '/calc',      icon: Calculator, label: 'Calculadora' },
 ]
 
-export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResults, recentMembers, nextEvent = null, activity = { days: [], inactive: [] }, challenges = null, banners = null }: Props) {
+export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResults, recentMembers, nextEvent = null, activity = { days: [], inactive: [] }, challenges = null, banners = null, wellness = null }: Props) {
   const { setViewMode } = useShell()
   const { fire } = useToast()
   const [copied, setCopied] = useState(false)
@@ -154,6 +157,7 @@ export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResu
             )}
               </>) },
               { id: 'activity', label: 'Actividad del box', desc: 'Atletas que entrenaron cada día', render: () => <ActivityCard days={activity.days} total={athleteCount} /> },
+              ...(wellness ? [{ id: 'wellness', label: 'Cómo viene el box', desc: 'Dolores, energía y esfuerzo de la semana', render: () => <WellnessCard data={wellness} /> }] : []),
               { id: 'inactive', label: 'Atletas por recuperar', desc: '14+ días sin registrar un WOD', render: () => <InactiveCard list={activity.inactive} /> },
               { id: 'nextEvent', label: 'Próximo evento', desc: 'Competencias del box', render: () => <NextEventCard event={nextEvent} /> },
               { id: 'challenges', label: 'Retos', desc: 'Retos activos en tu box', render: () => <ChallengesWidget challenges={challenges} /> },

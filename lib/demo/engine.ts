@@ -5,6 +5,8 @@
 
 import { demoAdminRpc } from './admin'
 import { demoAward, demoProgressRpc } from './progress'
+import { demoWellnessRpc } from './wellness'
+import { todayISO } from '@/lib/utils/dates'
 
 export type Row = Record<string, any>
 export type Store = Record<string, Row[]>
@@ -106,6 +108,8 @@ const TABLE_DEFAULTS: Record<string, Row> = {
   announcements: { urgent: false, weekday: null, slot_id: null, parent_id: null, ends_on: null },
   class_overrides: { coach_id: null, cancelled: false, cancel_reason: null, capacity: null },
   memberships: { classes_used: 0, status: 'active', frozen_on: null },
+  wod_feedback: { feel: null, pain: 'none', pain_areas: [], note: null },
+  daily_checkins: { soreness: null },
 }
 
 let seq = 0
@@ -121,9 +125,15 @@ export function runQuery(store: Store, spec: QuerySpec, userId: string): { data:
     const written: Row[] = []
     for (const v of vals) {
       const base: Row = { user_id: v.user_id ?? userId, created_at: new Date().toISOString(), recorded_at: new Date().toISOString(), ...(TABLE_DEFAULTS[spec.table] ?? {}), ...v }
-      if (!('id' in base) && !['event_participants', 'event_results', 'wod_result_bumps', 'announcement_reads', 'member_files', 'platform_admins', 'app_error_status'].includes(spec.table)) base.id = newId()
+      // Mirrors of the 018 defaults/trigger: check-in day = today, feedback box = the WOD's box.
+      if (spec.table === 'daily_checkins' && !base.day) base.day = todayISO()
+      if (spec.table === 'wod_feedback') {
+        base.box_id = (store.daily_wods ?? []).find(w => w.id === base.daily_wod_id)?.box_id ?? base.box_id
+        base.updated_at = new Date().toISOString()
+      }
+      if (!('id' in base) &&!['event_participants', 'event_results', 'wod_result_bumps', 'announcement_reads', 'member_files', 'platform_admins', 'app_error_status'].includes(spec.table)) base.id = newId()
       const existing = spec.op === 'upsert' && keys ? rows.find(r => keys.every(k => String(r[k]) === String(base[k]))) : undefined
-      if (existing) { Object.assign(existing, v); written.push(existing) } else { rows.push(base); written.push(base) }
+      if (existing) { Object.assign(existing, v, spec.table === 'wod_feedback' ? { updated_at: base.updated_at } : {}); written.push(existing) } else { rows.push(base); written.push(base) }
       if (spec.table === 'pr_records') recalcPr(store, base)
       if (!existing) demoAward(store, spec.table, base)
     }
@@ -178,6 +188,8 @@ export function runRpc(store: Store, fn: string, args: Row): { data: any; error:
   const me: string = store.__me?.[0]?.id
   const progress = demoProgressRpc(store, fn, args, me)
   if (progress) return progress
+  const wellness = demoWellnessRpc(store, fn, args, me)
+  if (wellness) return wellness
   const current = (box: string, user: string) => (store.memberships ?? []).filter(m => m.box_id === box && m.user_id === user && m.status !== 'cancelled').sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0]
   const spendClass = (box: string, user: string, n: number) => { const m = current(box, user); if (m && m.kind === 'classes') m.classes_used = Math.max(0, m.classes_used + n) }
   if (fn === 'book_class') {

@@ -18,6 +18,9 @@ import { WodLeaderboard } from './WodLeaderboard'
 import { useToast } from '@/components/ui/Toast'
 import type { Profile, DailyWod, Movement } from '@/lib/types/database'
 import { MovementDetail } from '@/components/movements/MovementsView'
+import { CheckinCard } from '@/components/wellness/CheckinCard'
+import { LastTimeCard } from '@/components/wellness/LastTimeCard'
+import type { LoadHistory } from '@/lib/utils/load-history'
 
 interface Props {
   profile: Profile
@@ -33,6 +36,8 @@ interface Props {
   selectedDate?: string
   today?: string
   boxParam?: string
+  loadHistory?: LoadHistory
+  askCheckin?: boolean
 }
 
 type Bump = { result_id: string; user_id: string }
@@ -40,7 +45,7 @@ type Bump = { result_id: string; user_id: string }
 
 const MAX_EDITS = 2
 
-export function WodView({ profile, wod: initialWod, results: initialResults, memberships, maxes = [], bumps: initialBumps = [], prefill, library = [], week = [], selectedDate, today: todayProp, boxParam }: Props) {
+export function WodView({ profile, wod: initialWod, results: initialResults, memberships, maxes = [], bumps: initialBumps = [], prefill, library = [], week = [], selectedDate, today: todayProp, boxParam, loadHistory, askCheckin = false }: Props) {
   const [info, setInfo] = useState<Movement | null>(null)
   const router = useRouter()
   const [supabase] = useState(() => createClient())
@@ -172,6 +177,7 @@ export function WodView({ profile, wod: initialWod, results: initialResults, mem
       )}
 
       <div className="p-4 lg:p-6 pb-[calc(60px+env(safe-area-inset-bottom)+24px)] lg:pb-6 flex flex-col gap-5 max-w-2xl mx-auto w-full">
+        {askCheckin && isToday && <CheckinCard userId={profile.id} today={todayProp ?? todayISO()} />}
         {week.length > 0 && <DayStrip days={week} selected={selectedDate ?? week[0].date} onSelect={goDay} />}
 
         {!wod ? (
@@ -295,6 +301,11 @@ export function WodView({ profile, wod: initialWod, results: initialResults, mem
                     : 'Registrar resultado'}
                 </button>
               </div>
+            )}
+
+            {loadHistory && (
+              <LastTimeCard movements={movements} categoryOf={n => libraryOf(n)?.category} maxes={maxes} history={loadHistory}
+                unit={profile.preferred_unit ?? 'kg'} date={wod.scheduled_for ?? selectedDate ?? todayISO()} />
             )}
 
             <YourNumbers movements={movements} maxes={maxes} unit={profile.preferred_unit ?? 'kg'} />

@@ -3,7 +3,7 @@ import { useState, useRef, useEffect } from 'react'
 import { roleLabel } from '@/lib/utils/cn'
 import { useRouter } from 'next/navigation'
 import { SECTION_TITLE, type SettingsSection } from '@/lib/constants/settings'
-import { Upload, Globe, Lock, Building2, LogOut, Copy, Check, Trophy } from '@/components/ui/icons'
+import { Heartbeat, Upload, Globe, Lock, Building2, LogOut, Copy, Check, Trophy } from '@/components/ui/icons'
 import { Segmented } from '@/components/ui/motion'
 import { Switch } from '@/components/ui/Switch'
 import { ChartBar } from '@/components/ui/icons'
@@ -43,6 +43,7 @@ export function SettingsView({ section, profile, memberships, movements, ownedBo
   const [favMov, setFavMov] = useState(profile.favorite_movement ?? '')
   const [birthYear, setBirthYear] = useState(profile.birth_year ? String(profile.birth_year) : '')
   const [usage, setUsage] = useState(true)
+  const [checkin, setCheckin] = useState((profile as Profile & { checkin_enabled?: boolean | null }).checkin_enabled !== false)
   useEffect(() => { setUsage(usageEnabled()) }, [])
   // Message left by sign-in / email confirmation about the invite code (?joinError=…, ?joined=…).
   useEffect(() => {
@@ -168,6 +169,14 @@ export function SettingsView({ section, profile, memberships, movements, ownedBo
     if (error) { setProfileErr(friendlyError(error.message)); return }
     setSavedOk(true)
     setTimeout(() => setSavedOk(false), 3000)
+    router.refresh()
+  }
+
+  async function toggleCheckin(v: boolean) {
+    setCheckin(v)
+    const { error } = await supabase.from('profiles').update({ checkin_enabled: v }).eq('id', profile.id)
+    if (error) { setCheckin(!v); setProfileErr(friendlyError(error.message)); return }
+    try { if (v) localStorage.removeItem('apex.checkinOff') } catch {}
     router.refresh()
   }
 
@@ -324,6 +333,11 @@ export function SettingsView({ section, profile, memberships, movements, ownedBo
               <p className="text-mu text-sm mb-3">Opcional. Sirve para divisiones por edad y para estadísticas generales; nadie ve tu año.</p>
               <input type="number" inputMode="numeric" min={1920} max={2025} placeholder="1994" value={birthYear} onChange={e => setBirthYear(e.target.value)}
                 aria-label="Año de nacimiento" className="w-full h-12 px-4 rounded-xl bg-p2 text-t text-base sm:text-sm outline-none ring-1 ring-inset ring-transparent focus:ring-ac/60 placeholder:text-fa" />
+            </Card>
+            <Card padding={false}>
+              <ToggleRow icon={<Heartbeat size={20} />} title="Preguntar cómo llego cada día"
+                body="Un chequeo rápido de sueño y energía antes de entrenar. Tu coach solo ve un resumen del box."
+                checked={checkin} onChange={toggleCheckin} />
             </Card>
             {saveBtn}
           </form>

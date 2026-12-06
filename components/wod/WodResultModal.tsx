@@ -1,7 +1,11 @@
 'use client'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { friendlyError, isMissingColumn } from '@/lib/utils/errors'
+import { friendlyError, isMissingColumn, isMissingTable } from '@/lib/utils/errors'
+import { NumberStepper } from '@/components/ui/NumberStepper'
+import { useToast } from '@/components/ui/Toast'
+import { enqueue, isNetworkError, isOffline } from '@/lib/utils/offline-queue'
+import { isDemoBrowser } from '@/lib/demo/client'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Alert, inputBase, labelCls } from '@/components/ui/Field'
@@ -20,6 +24,20 @@ const LEVELS = [
   { key: 'rx+', label: 'Rx+', sub: 'Más pesado o difícil' },
   { key: 'scaled', label: 'Scaled', sub: 'Adaptado' },
 ] as const
+
+const OFFLINE_MSG = 'Sin señal: lo guardamos en tu teléfono y se sube solo cuando vuelva la conexión.'
+
+const EFFORT = [
+  { key: '1', label: '1', sub: 'Fácil' }, { key: '2', label: '2', sub: 'Moderado' }, { key: '3', label: '3', sub: 'Duro' },
+  { key: '4', label: '4', sub: 'Muy duro' }, { key: '5', label: '5', sub: 'Al fallo' },
+]
+const FEEL = [{ key: '1', label: 'Baja' }, { key: '2', label: 'Buena' }, { key: '3', label: 'Excelente' }]
+const PAIN = [{ key: 'none', label: 'Sin molestia' }, { key: 'tension', label: 'Tensión' }, { key: 'pain', label: 'Dolor' }] as const
+const AREAS = [
+  { key: 'cuello', label: 'Cuello' }, { key: 'hombro', label: 'Hombro' }, { key: 'codo', label: 'Codo' },
+  { key: 'muneca', label: 'Muñeca' }, { key: 'espalda_alta', label: 'Espalda alta' }, { key: 'espalda_baja', label: 'Espalda baja' },
+  { key: 'cadera', label: 'Cadera' }, { key: 'rodilla', label: 'Rodilla' }, { key: 'tobillo', label: 'Tobillo' }, { key: 'otro', label: 'Otro' },
+]
 
 function Segmented<T extends string>({ value, onChange, options, label }: {
   value: T; onChange: (v: T) => void; options: { key: T; label: string; sub?: string }[]; label: string
@@ -74,6 +92,31 @@ export function WodResultModal({ wod, profile, existingResult, prefill, onClose,
   const [notes, setNotes]     = useState(existingResult?.notes ?? '')
   const [saving, setSaving]   = useState(false)
   const [error, setError]     = useState('')
+  const { fire } = useToast()
+
+  // Step 2 ("¿Cómo te salió?") shows in the same modal once the result is saved.
+  const [step, setStep] = useState<'result' | 'feedback'>('result')
+  const [effort, setEffort] = useState('')
+  const [feel, setFeel] = useState('')
+  const [pain, setPain] = useState<'none' | 'tension' | 'pain'>('none')
+  const [areas, setAreas] = useState<string[]>([])
+  const [fbNote, setFbNote] = useState('')
+
+  useEffect(() => {
+    if (!isEditing) return
+    let alive = true
+    supabase.from('wod_feedback').select('*').eq('daily_wod_id', wod.id).eq('user_id', profile.id).maybeSingle()
+      .then(({ data }: { data: any }) => {
+        if (!alive || !data) return
+        setEffort(data.effort ? String(data.effort) : '')
+        setFeel(data.feel ? String(data.feel) : '')
+        setPain(data.pain === 'tension' || data.pain === 'pain' ? data.pain : 'none')
+        setAreas(Array.isArray(data.pain_areas) ? data.pain_areas : [])
+        setFbNote(data.note ?? '')
+      }, () => {})
+    return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // A saved weight keeps the unit it was recorded in ("100 kg"), so editing it never changes the value.
   const savedUnit = existingResult?.result_type === 'weight'
@@ -105,8 +148,21 @@ export function WodResultModal({ wod, profile, existingResult, prefill, onClose,
     if (!resultValue) return
     setSaving(true)
 
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) { setSaving(false); setError('Tu sesión expiró. Vuelve a iniciar sesión.'); return }
+    const demo = isDemoBrowser()
+    let userId: string | null = null
+    try {
+      if (!isOffline() || demo) {
+        const { data: { user } } = await supabase.auth.getUser()
+        userId = user?.id ?? null
+      } else {
+        const { data: { session } } = await supabase.auth.getSession()
+        userId = session?.user?.id ?? null
+      }
+    } catch {
+      try { const { data: { session } } = await supabase.auth.getSession(); userId = session?.user?.id ?? null } catch { /* no session */ }
+    }
+    if (!userId) { setSaving(false); setError('Tu sesión expiró. Vuelve a iniciar sesión.'); return }
+    const user = { id: userId }
 
     const base = {
       daily_wod_id: wod.id,
@@ -116,6 +172,14 @@ export function WodResultModal({ wod, profile, existingResult, prefill, onClose,
       rx_level: rxLevel,
       notes: notes.trim() || null,
     }
+    const queueResult = () => {
+      enqueue({ table: 'wod_results', op: 'upsert', onConflict: 'daily_wod_id,user_id',
+        values: isEditing ? base : { ...base, recorded_at: new Date().toISOString() } })
+      setSaving(false)
+      fire(OFFLINE_MSG, 'info')
+      onClose()
+    }
+    if (!demo && isOffline()) { queueResult(); return }
     const editCount = (existingResult?.edit_count ?? 0) + (isEditing ? 1 : 0)
 
     // recorded_at is set only when the result is first created: editing must not move it
@@ -131,12 +195,86 @@ export function WodResultModal({ wod, profile, existingResult, prefill, onClose,
       ({ error: dbErr } = await write(base))
     }
 
+    if (dbErr && !demo && isNetworkError(dbErr)) { queueResult(); return }
     setSaving(false)
     if (dbErr) { setError(friendlyError(dbErr.message)); return }
+    setStep('feedback')
+  }
+
+  async function handleFeedback() {
+    if (!effort) return
+    setSaving(true)
+    const row = {
+      daily_wod_id: wod.id, box_id: wod.box_id,
+      effort: Number(effort), feel: feel ? Number(feel) : null,
+      pain, pain_areas: pain === 'none' ? [] : areas, note: fbNote.trim() || null,
+    }
+    const demo = isDemoBrowser()
+    const queueIt = () => {
+      enqueue({ table: 'wod_feedback', op: 'upsert', onConflict: 'daily_wod_id,user_id', values: row })
+      fire(OFFLINE_MSG, 'info')
+      onSaved()
+    }
+    if (!demo && isOffline()) { queueIt(); return }
+    const { error: fbErr } = await supabase.from('wod_feedback').upsert(row, { onConflict: 'daily_wod_id,user_id' })
+    if (fbErr && !demo && isNetworkError(fbErr)) { queueIt(); return }
+    setSaving(false)
+    // Table missing (migration not run) or any other failure: the result is already saved, so just close.
+    if (fbErr && !isMissingTable(fbErr)) { setError(friendlyError(fbErr.message)); return }
     onSaved()
   }
 
+  function toggleArea(k: string) {
+    setAreas(a => a.includes(k) ? a.filter(x => x !== k) : a.length >= 6 ? a : [...a, k])
+  }
+
   const numCls = inputBase.replace('text-base sm:text-sm', '') + ' h-16 text-center font-display text-4xl font-bold tabular-nums tracking-tight'
+
+  if (step === 'feedback') {
+    return (
+      <Modal open onClose={onSaved} title="¿Cómo te salió?" subtitle={wod.title}>
+        <div className="flex flex-col gap-5">
+          <div>
+            <span className={labelCls}>Esfuerzo</span>
+            <Segmented label="Esfuerzo" value={effort as string} onChange={setEffort} options={EFFORT} />
+          </div>
+          <div>
+            <span className={labelCls}>Conexión <span className="text-fa font-normal">(opcional)</span></span>
+            <Segmented label="Conexión" value={feel} onChange={v => setFeel(v === feel ? '' : v)} options={FEEL} />
+          </div>
+          <div>
+            <span className={labelCls}>Molestias</span>
+            <Segmented label="Molestias" value={pain} onChange={setPain} options={PAIN.map(p => ({ ...p }))} />
+            {pain !== 'none' && (
+              <div className="mt-3">
+                <span className={labelCls}>¿Dónde? <span className="text-fa font-normal">(hasta 6)</span></span>
+                <div className="flex flex-wrap gap-2">
+                  {AREAS.map(a => (
+                    <button key={a.key} type="button" aria-pressed={areas.includes(a.key)} onClick={() => toggleArea(a.key)}
+                      className={cn('min-h-11 px-4 rounded-full text-sm font-bold transition-colors',
+                        areas.includes(a.key) ? 'bg-ac text-onac' : 'bg-p2 text-mu hover:text-t')}>
+                      {a.label}
+                    </button>
+                  ))}
+                </div>
+                {pain === 'pain' && <p className="mt-2 text-xs text-mu">Si duele, avisa a tu coach antes del próximo entreno.</p>}
+                <textarea aria-label="Nota sobre la molestia" value={fbNote} onChange={e => setFbNote(e.target.value.slice(0, 200))} rows={2}
+                  className={inputBase + ' py-3 resize-none mt-3'} placeholder="Algo más que quieras contar (opcional)" />
+              </div>
+            )}
+          </div>
+          <p className="text-xs text-mu">Solo tu coach lo ve. Le ayuda a ajustar el entreno y prevenir lesiones.</p>
+          {error && <Alert tone="error">{error}</Alert>}
+          <div className="flex gap-3">
+            <Button type="button" variant="secondary" className="flex-1" size="lg" onClick={onSaved}>Ahora no</Button>
+            <Button type="button" className="flex-1" size="lg" disabled={saving || !effort} onClick={handleFeedback}>
+              {saving ? 'Guardando…' : 'Listo'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    )
+  }
 
   return (
     <Modal open onClose={onClose} title={isEditing ? 'Corregir resultado' : 'Registrar resultado'} subtitle={wod.title}>
@@ -171,12 +309,10 @@ export function WodResultModal({ wod, profile, existingResult, prefill, onClose,
         {resultType === 'rounds' && (
           <fieldset>
             <legend className={labelCls}>Rondas + reps extra</legend>
-            <div className="flex items-center gap-2">
-              <input aria-label="Rondas completas" inputMode="numeric" pattern="[0-9]*" value={rounds} placeholder="0"
-                onChange={e => setRounds(e.target.value.replace(/\D/g, ''))} className={numCls} autoFocus />
-              <span className="font-display text-4xl font-bold text-mu tracking-tight" aria-hidden>+</span>
-              <input aria-label="Repeticiones extra" inputMode="numeric" pattern="[0-9]*" value={extraReps} placeholder="0"
-                onChange={e => setExtraReps(e.target.value.replace(/\D/g, ''))} className={numCls} />
+            <div className="flex items-start gap-2">
+              <NumberStepper compact label="Rondas completas" value={rounds} onChange={setRounds} step={1} inputClassName={numCls} autoFocus />
+              <span className="font-display text-4xl font-bold text-mu tracking-tight self-start mt-3" aria-hidden>+</span>
+              <NumberStepper compact label="Repeticiones extra" value={extraReps} onChange={setExtraReps} step={1} inputClassName={numCls} />
             </div>
           </fieldset>
         )}
@@ -186,8 +322,9 @@ export function WodResultModal({ wod, profile, existingResult, prefill, onClose,
             <label htmlFor="wod-value" className={labelCls}>
               {resultType === 'reps' ? 'Repeticiones totales' : `Peso (${unit})`}
             </label>
-            <input id="wod-value" inputMode="decimal" value={value} placeholder="0"
-              onChange={e => setValue(e.target.value.replace(/[^\d.,]/g, ''))} className={numCls} autoFocus />
+            <NumberStepper id="wod-value" label={resultType === 'reps' ? 'Repeticiones totales' : `Peso (${unit})`}
+              value={value} onChange={setValue} decimal={resultType === 'weight'} step={resultType === 'weight' ? (unit === 'lb' ? 5 : 2.5) : 1}
+              inputClassName={resultType === 'weight' ? numCls.replace('text-4xl', 'text-3xl') : numCls} autoFocus />
           </div>
         )}
 

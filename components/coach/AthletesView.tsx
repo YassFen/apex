@@ -5,6 +5,8 @@ import { Topbar } from '@/components/layout/Topbar'
 import { Card } from '@/components/ui/Card'
 import { useToast } from '@/components/ui/Toast'
 import { cn, roleLabel } from '@/lib/utils/cn'
+import { WellnessCard } from '@/components/wellness/WellnessCard'
+import type { Wellness } from '@/components/wellness/data'
 import type { Profile, Box } from '@/lib/types/database'
 
 export interface AthleteRow {
@@ -18,6 +20,7 @@ export interface AthleteRow {
   wods30: number
   lastResultAt: string | null
   isMe: boolean
+  pain?: 'pain' | 'tension' | null
 }
 
 type Filter = 'all' | 'active' | 'inactive'
@@ -35,7 +38,7 @@ function lastSeenLabel(days: number | null): string {
   return `Último WOD hace ${days} días`
 }
 
-export function AthletesView({ profile, box, rows, wodsPublished }: { profile: Profile; box: Box; rows: AthleteRow[]; wodsPublished: number }) {
+export function AthletesView({ profile, box, rows, wodsPublished, wellness = null }: { profile: Profile; box: Box; rows: AthleteRow[]; wodsPublished: number; wellness?: Wellness | null }) {
   const { fire } = useToast()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
@@ -92,6 +95,7 @@ export function AthletesView({ profile, box, rows, wodsPublished }: { profile: P
           </Card>
         ) : (
           <>
+            {wellness && <WellnessCard data={wellness} compact />}
             <div className="grid grid-cols-3 gap-3 stagger">
               <Stat label="Atletas" value={athletes.length} />
               <Stat label="WODs · 30 días" value={wodsPublished} />
@@ -136,6 +140,7 @@ export function AthletesView({ profile, box, rows, wodsPublished }: { profile: P
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-sm truncate">{r.name}</span>
+                        {r.pain && <span role="img" aria-label={r.pain === 'pain' ? 'Reportó dolor esta semana' : 'Reportó tensión esta semana'} title={r.pain === 'pain' ? 'Reportó dolor esta semana' : 'Reportó tensión esta semana'} className={cn('size-2 rounded-full flex-shrink-0', r.pain === 'pain' ? 'bg-rd' : 'bg-or')} />}
                         {r.role !== 'athlete' && (
                           <span className="px-1.5 py-0.5 rounded-full bg-ac/15 text-ac text-[10px] font-bold uppercase">{roleLabel(r.role)}</span>
                         )}
