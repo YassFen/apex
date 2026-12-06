@@ -361,7 +361,7 @@ input[type="range"].range { -webkit-appearance: none; appearance: none; height: 
 
 /* Top bar: frosted, fading out at the bottom so there is no hard edge over the content. */
 :root[data-surface="glass"] header.bg-bg {
-  background: rgb(var(--c-bg) / .42);
+  background: rgb(var(--c-bg) / .78);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
   backdrop-filter: blur(18px) saturate(160%);
   -webkit-mask-image: linear-gradient(#000 72%, transparent);
@@ -393,3 +393,12 @@ input[type="range"].range { -webkit-appearance: none; appearance: none; height: 
 
 /* Screen titles (MacroFactor-style wordmark): widest, heaviest cut, uppercase. */
 .font-wide { font-stretch: 125%; font-variation-settings: 'wdth' 125; font-weight: 800; text-transform: uppercase; letter-spacing: -0.01em; }
+
+/* Bottom bar: solid surface; with "Cristal" it frosts what scrolls under it (never see-through). */
+.mf-bar { background: rgb(var(--c-p)); }
+:root[data-surface="glass"] .mf-bar {
+  background: rgb(var(--c-bg) / .82);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+}
+:root[data-surface="glass"][data-theme="light"] .mf-bar { background: rgb(255 255 255 / .85); }

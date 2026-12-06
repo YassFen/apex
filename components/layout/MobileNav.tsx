@@ -116,7 +116,7 @@ export function MobileNav({ profile }: { profile: Profile }) {
     <>
       {/* Solid bar (MacroFactor style): two tabs, the big white "+" in the middle, one tab and Más. */}
       <nav aria-label="Navegación principal"
-        className="fixed z-40 lg:hidden inset-x-0 bottom-0 bg-p pb-[env(safe-area-inset-bottom)]">
+        className="mf-bar fixed z-40 lg:hidden inset-x-0 bottom-0 pb-[env(safe-area-inset-bottom)]">
         <div className="mx-auto max-w-[520px] h-[60px] flex items-stretch">
           {tabs.slice(0, 2).map(item => <TabLink key={item.href} item={item} active={isActive(pathname, item.href)} />)}
           <div className="flex-1 min-w-0 grid place-items-center">
