@@ -184,7 +184,7 @@ function ChallengeSheet({ challenge: c, profile, today, onClose }: { challenge: 
               </div>
               <button type="button" disabled={busy || !edit.title.trim() || !Number(edit.target) || !edit.ends}
                 onClick={() => act(() => supabase.from('challenges').update({ title: edit.title.trim(), target: Number(edit.target), ends_on: edit.ends }).eq('id', c.id), 'Reto actualizado')}
-                className="h-11 rounded-full bg-ac text-onac font-semibold disabled:opacity-50">{busy ? 'Guardando…' : 'Guardar cambios'}</button>
+                className="h-11 rounded-full bg-t text-bg font-semibold disabled:opacity-50">{busy ? 'Guardando…' : 'Guardar cambios'}</button>
             </div>
           )}
 

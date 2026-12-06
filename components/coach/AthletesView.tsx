@@ -86,7 +86,7 @@ export function AthletesView({ profile, box, rows, wodsPublished }: { profile: P
             <p className="text-mu text-sm max-w-xs text-pretty">Comparte este código. Lo ingresan al registrarse o en su perfil, y aparecen aquí.</p>
             <div className="font-display text-4xl font-bold tracking-[0.2em] text-ac select-all my-1">{box.invite_code}</div>
             <button type="button" onClick={invite}
-              className="h-12 px-6 rounded-full bg-ac text-onac font-bold flex items-center gap-2 active:scale-95 transition-transform">
+              className="h-12 px-6 rounded-full bg-t text-bg font-bold flex items-center gap-2 active:scale-95 transition-transform">
               <Share2 size={18} aria-hidden /> Compartir invitación
             </button>
           </Card>

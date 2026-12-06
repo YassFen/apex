@@ -61,7 +61,7 @@ export function WodHistoryView({ profile, entries, hasBox }: { profile: Profile;
                 : 'Únete a un box con el código de tu coach para empezar a sumar WODs.'}
             </p>
             <Link href={hasBox ? '/wod' : '/settings'}
-              className="mt-2 h-11 px-5 rounded-full bg-ac text-onac font-bold text-sm grid place-items-center active:scale-[0.96] transition-transform">
+              className="mt-2 h-11 px-5 rounded-full bg-t text-bg font-bold text-sm grid place-items-center active:scale-[0.96] transition-transform">
               {hasBox ? 'Ver WOD de hoy' : 'Ingresar código de box'}
             </Link>
           </Card>

@@ -48,14 +48,16 @@ export function Topbar({ title, actions, backHref }: TopbarProps) {
             <CaretLeft size={24} weight="bold" />
           </motion.button>
         )}
-        <h1 className={`font-display font-bold tracking-tight min-w-0 leading-tight whitespace-nowrap ${title.length > 14 ? 'text-[20px]' : title.length > 9 ? 'text-[24px]' : 'text-[28px]'}`}>{title}</h1>
+        {back
+          ? <h1 className="text-[18px] font-semibold min-w-0 truncate leading-tight">{title}</h1>
+          : <h1 className={`font-wide min-w-0 leading-none whitespace-nowrap ${title.length > 14 ? 'text-[19px]' : title.length > 9 ? 'text-[23px]' : 'text-[28px]'}`}>{title}</h1>}
       </div>
       <div className="flex items-center gap-1.5 flex-shrink-0">
         {actions}
         <NotificationBell />
         <Link href="/settings" aria-label="Configuración" title="Configuración"
-          className="size-10 grid place-items-center rounded-full text-t hover:bg-p2 active:scale-95 transition">
-          <Gear size={22} aria-hidden />
+          className="size-10 grid place-items-center rounded-full bg-p2 text-t hover:bg-p3 active:scale-95 transition">
+          <Gear size={20} aria-hidden />
         </Link>
       </div>
     </header>

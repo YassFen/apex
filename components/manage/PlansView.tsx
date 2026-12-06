@@ -45,7 +45,7 @@ export function PlansView({ profile, box, boxes, plans, counts, missing }: { pro
         {missing && <MigrationNotice />}
         {plans.length === 0 ? (
           <Empty icon={<Ticket size={26} />} title="Crea tu primer plan" body="Mensual ilimitado, 12 clases al mes, trimestral… Después lo asignas a cada atleta desde su ficha."
-            action={<button type="button" onClick={() => setEditing('new')} disabled={missing} className="h-12 px-6 rounded-full bg-ac text-onac font-bold disabled:opacity-40">Crear plan</button>} />
+            action={<button type="button" onClick={() => setEditing('new')} disabled={missing} className="h-12 px-6 rounded-full bg-t text-bg font-bold disabled:opacity-40">Crear plan</button>} />
         ) : (
           <>
             <p className="text-sm text-mu">{total} {total === 1 ? 'atleta con plan vigente' : 'atletas con plan vigente'}.</p>

@@ -15,7 +15,7 @@ export default function DashboardError({ error, reset }: { error: Error & { dige
         <p className="text-mu text-sm text-pretty">Ya quedó registrado para revisarlo. Tus datos están a salvo: prueba de nuevo o vuelve al inicio.</p>
         <div className="grid grid-cols-2 gap-3 w-full mt-2">
           <Link href="/dashboard" className="h-12 rounded-full ring-1 ring-inset ring-t/30 font-semibold grid place-items-center">Ir al inicio</Link>
-          <button type="button" onClick={reset} className="h-12 rounded-full bg-ac text-onac font-semibold">Reintentar</button>
+          <button type="button" onClick={reset} className="h-12 rounded-full bg-t text-bg font-semibold">Reintentar</button>
         </div>
         <Link href={`/support?new=1&from=${encodeURIComponent(cleanPath(typeof window !== 'undefined' ? location.pathname : ''))}`} className="text-sm font-semibold text-mu underline underline-offset-4 h-11 grid place-items-center">Contarnos qué estabas haciendo</Link>
       </div>

@@ -55,7 +55,7 @@ export function WodLibraryDetail({ profile, wod, results, minDate, maxDate, toda
             <input type="date" value={day} min={minDate} max={maxDate} onChange={e => setDay(e.target.value)} aria-label="Día del WOD"
               className="h-12 px-4 rounded-xl bg-p2 text-t text-base sm:text-sm outline-none ring-1 ring-inset ring-transparent focus:ring-ac/60 min-w-0" />
             <Link href={href}
-              className="h-12 px-5 rounded-full bg-ac text-onac font-bold text-sm inline-flex items-center justify-center gap-2 active:scale-[0.96] transition-transform sm:flex-1">
+              className="h-12 px-5 rounded-full bg-t text-bg font-bold text-sm inline-flex items-center justify-center gap-2 active:scale-[0.96] transition-transform sm:flex-1">
               <Copy size={16} aria-hidden /> Usar de nuevo
             </Link>
           </div>

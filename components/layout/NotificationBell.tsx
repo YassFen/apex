@@ -82,7 +82,7 @@ export function NotificationBell() {
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-label={unread ? `Avisos, ${unread} sin leer` : 'Avisos'}
-        className="relative size-10 grid place-items-center rounded-full text-t hover:bg-p2 active:scale-95 transition">
+        className="relative size-10 grid place-items-center rounded-full bg-p2 text-t hover:bg-p3 active:scale-95 transition">
         <motion.span
           animate={unread ? { rotate: [0, -14, 12, -8, 5, 0] } : { rotate: 0 }}
           transition={{ duration: 0.9, delay: 0.6, repeat: unread ? 2 : 0, repeatDelay: 4 }}

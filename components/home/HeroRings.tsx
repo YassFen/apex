@@ -309,7 +309,7 @@ function TilePicker({ open, onClose, tiles, chosen, onChange }: {
         })}
       </div>
       <button type="button" onClick={onClose} disabled={mine.length === 0}
-        className="w-full h-[52px] mt-6 rounded-full bg-ac text-onac font-semibold disabled:opacity-50">Listo</button>
+        className="w-full h-[52px] mt-6 rounded-full bg-t text-bg font-semibold disabled:opacity-50">Listo</button>
     </Modal>
   )
 }

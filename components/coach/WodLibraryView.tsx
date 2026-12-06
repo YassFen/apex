@@ -61,7 +61,7 @@ export function WodLibraryView({ profile, boxes, boxId, wods, q, type, page, has
             body={filtered ? 'Prueba con otra palabra o quita el filtro.' : 'Cuando publiques WODs, los verás aquí para volver a usarlos.'}
             action={filtered
               ? <Link href={`/coach/library?box=${boxId}`} className="mt-1 h-11 px-5 rounded-full bg-p2 text-t font-bold text-sm grid place-items-center">Quitar filtros</Link>
-              : <Link href="/coach/publish-wod" className="mt-1 h-11 px-5 rounded-full bg-ac text-onac font-bold text-sm grid place-items-center">Publicar un WOD</Link>} />
+              : <Link href="/coach/publish-wod" className="mt-1 h-11 px-5 rounded-full bg-t text-bg font-bold text-sm grid place-items-center">Publicar un WOD</Link>} />
         ) : (
           <ul className="flex flex-col gap-2">
             {wods.map(w => {

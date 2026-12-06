@@ -394,7 +394,7 @@ export function TimerView({ profile, initialMode, initialMins, wodTitle }: {
             <div className="font-display text-4xl font-bold text-gr leading-none tracking-tight">¡Tiempo!</div>
             <div className="text-t mt-2 text-lg font-semibold tabular-nums">{resultLine}</div>
             {(mode === 'fortime' || mode === 'amrap') && (
-              <Link href={wodHref} className="mt-5 inline-flex items-center gap-2 h-12 px-6 rounded-full bg-ac text-onac font-bold active:scale-[0.96] transition-transform">
+              <Link href={wodHref} className="mt-5 inline-flex items-center gap-2 h-12 px-6 rounded-full bg-t text-bg font-bold active:scale-[0.96] transition-transform">
                 <ClipboardCheck size={18} aria-hidden />
                 Registrar en el WOD del día
               </Link>

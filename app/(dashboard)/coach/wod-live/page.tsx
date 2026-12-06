@@ -111,7 +111,7 @@ export default function CoachWodLivePage() {
           <div className="size-14 rounded-2xl bg-p2 grid place-items-center text-mu"><ClipboardList size={26} aria-hidden /></div>
           <h2 className="font-display text-2xl font-bold tracking-tight">Sin WOD publicado hoy</h2>
           <p className="text-mu text-sm max-w-xs text-pretty">Publica el WOD del día y aquí verás en vivo quién registra y cómo va el ranking.</p>
-          <Link href="/coach/publish-wod" className="mt-2 h-11 px-5 rounded-full bg-ac text-onac font-bold text-sm grid place-items-center active:scale-[0.96] transition-transform">
+          <Link href="/coach/publish-wod" className="mt-2 h-11 px-5 rounded-full bg-t text-bg font-bold text-sm grid place-items-center active:scale-[0.96] transition-transform">
             Publicar WOD
           </Link>
         </Card>

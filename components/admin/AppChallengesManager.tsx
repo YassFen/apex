@@ -41,7 +41,7 @@ export function AppChallengesManager({ challenges, today, missing }: { challenge
 
   return (
     <>
-      <button type="button" onClick={() => setEdit('new')} className="h-12 rounded-full bg-ac text-onac font-bold flex items-center justify-center gap-2">
+      <button type="button" onClick={() => setEdit('new')} className="h-12 rounded-full bg-t text-bg font-bold flex items-center justify-center gap-2">
         <Plus size={18} weight="bold" aria-hidden /> Nuevo reto
       </button>
       {challenges.length === 0 && <Card className="text-sm text-mu">Todavía no hay retos. Crea uno semanal para mantener a todos entrenando.</Card>}
@@ -111,7 +111,7 @@ function ChallengeSheet({ value, today, onClose, onSaved }: { value: AppChalleng
         </div>
         <div><label htmlFor="ch-xp" className={labelCls}>Premio (XP)</label>
           <input id="ch-xp" type="number" inputMode="numeric" min={0} max={2000} required value={form.xp_reward} onChange={e => set({ xp_reward: e.target.value })} className={inputCls} /></div>
-        <button type="submit" disabled={busy} className="h-12 rounded-full bg-ac text-onac font-bold disabled:opacity-50">{busy ? 'Guardando…' : 'Guardar'}</button>
+        <button type="submit" disabled={busy} className="h-12 rounded-full bg-t text-bg font-bold disabled:opacity-50">{busy ? 'Guardando…' : 'Guardar'}</button>
       </form>
     </Modal>
   )

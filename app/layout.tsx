@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
-import { Geist } from 'next/font/google'
+import { Geist, Archivo } from 'next/font/google'
 
 // Self-hosted, preloaded font (no render-blocking request to Google Fonts).
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist', display: 'swap' })
+// Extended (wide) cut for the uppercase screen titles (DASHBOARD, WOD, LIGA…).
+const wide = Archivo({ subsets: ['latin'], variable: '--font-wide', display: 'swap', axes: ['wdth'], weight: 'variable' })
 import { themeBootScript } from '@/lib/utils/theme'
 
 export const metadata: Metadata = {
@@ -28,7 +30,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     // The boot script sets data-theme/data-accent before React hydrates.
-    <html lang="es" data-accent="lima" className={geist.variable} suppressHydrationWarning>
+    <html lang="es" data-accent="lima" className={`${geist.variable} ${wide.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
       </head>

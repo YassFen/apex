@@ -71,7 +71,7 @@ export function AnnouncementCenter({ items, userId }: { items: ShellAnnouncement
             </p>
             <div className="grid grid-cols-2 gap-3 mt-2">
               <Link href="/announcements" onClick={() => acknowledge(open)} className="h-[52px] rounded-full ring-1 ring-inset ring-t/30 font-semibold text-[15px] grid place-items-center">Ver todos</Link>
-              <button type="button" onClick={() => acknowledge(open)} className="h-[52px] rounded-full bg-ac text-onac font-semibold text-[15px]">Entendido</button>
+              <button type="button" onClick={() => acknowledge(open)} className="h-[52px] rounded-full bg-t text-bg font-semibold text-[15px]">Entendido</button>
             </div>
           </div>
         )}

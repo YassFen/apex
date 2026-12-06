@@ -385,7 +385,7 @@ function SquadSheet({ mode, onClose, onDone }: { mode: null | 'create' | 'join';
               className={cn(inputCls, 'font-display tracking-widest text-center text-lg')} placeholder="ABCD1234" />
           </div>
         )}
-        <button type="submit" disabled={busy} className="h-12 rounded-full bg-ac text-onac font-bold disabled:opacity-50">
+        <button type="submit" disabled={busy} className="h-12 rounded-full bg-t text-bg font-bold disabled:opacity-50">
           {busy ? 'Un momento…' : mode === 'create' ? 'Crear equipo' : 'Unirme'}
         </button>
       </form>

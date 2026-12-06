@@ -39,7 +39,7 @@ export function SupportView({ profile, tickets, missing, openNew, from }: { prof
             </div>
           </div>
           <button type="button" onClick={() => setSheet(true)} disabled={missing}
-            className="h-12 rounded-full bg-ac text-onac font-bold flex items-center justify-center gap-2 disabled:opacity-40"><Plus size={18} weight="bold" aria-hidden /> Escribir a soporte</button>
+            className="h-12 rounded-full bg-t text-bg font-bold flex items-center justify-center gap-2 disabled:opacity-40"><Plus size={18} weight="bold" aria-hidden /> Escribir a soporte</button>
           {missing && <p className="text-xs text-or">El envío de mensajes estará disponible muy pronto.</p>}
         </div>
 

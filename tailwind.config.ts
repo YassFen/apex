@@ -42,6 +42,8 @@ const config: Config = {
         // Geist is self-hosted by next/font (app/layout.tsx) and exposed as --font-geist.
         sans: ['var(--font-geist)', 'system-ui', '-apple-system', 'sans-serif'],
         display: ['var(--font-geist)', 'system-ui', '-apple-system', 'sans-serif'],
+        // Uppercase screen titles: Archivo at its widest cut (see .font-wide in globals.css).
+        wide: ['var(--font-wide)', 'var(--font-geist)', 'system-ui', 'sans-serif'],
       },
       boxShadow: {
         // Elevation scale (globals.css): e1 raised control, e2 floating card, e3 sheet/dialog.

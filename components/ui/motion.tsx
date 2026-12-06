@@ -68,13 +68,13 @@ export function Segmented<T extends string>({ value, onChange, options, id, clas
   size?: 'sm' | 'md'
 }) {
   return (
-    <div role="tablist" className={cn('grid gap-1 p-1 rounded-2xl bg-p2', className)} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+    <div role="tablist" className={cn('grid gap-1 p-1 rounded-full bg-p2', className)} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
       {options.map(([k, label]) => {
         const active = k === value
         return (
           <button key={k} type="button" role="tab" aria-selected={active} onClick={() => { if (!active) playSound('tick'); onChange(k) }}
-            className={cn('relative isolate rounded-xl font-bold transition-colors', size === 'sm' ? 'min-h-8 text-xs' : 'min-h-10 text-sm', active ? 'text-t' : 'text-mu hover:text-t')}>
-            {active && <ActivePill layoutId={`seg-${id}`} />}
+            className={cn('relative isolate rounded-full font-semibold transition-colors', size === 'sm' ? 'min-h-8 text-xs' : 'min-h-10 text-sm', active ? 'text-bg' : 'text-t/80 hover:text-t')}>
+            {active && <ActivePill layoutId={`seg-${id}`} className="rounded-full bg-t" />}
             {label}
           </button>
         )

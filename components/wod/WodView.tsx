@@ -163,7 +163,7 @@ export function WodView({ profile, wod: initialWod, results: initialResults, mem
                 : 'Tu coach aún no publica el WOD de hoy. Aparecerá aquí apenas lo haga, sin recargar.'}
             </p>
             {memberships.length === 0 ? (
-              <Link href="/settings" className="mt-2 h-11 px-5 rounded-full bg-ac text-onac font-bold text-sm grid place-items-center active:scale-[0.96] transition-transform">
+              <Link href="/settings" className="mt-2 h-11 px-5 rounded-full bg-t text-bg font-bold text-sm grid place-items-center active:scale-[0.96] transition-transform">
                 Ingresar código de box
               </Link>
             ) : (
@@ -241,7 +241,7 @@ export function WodView({ profile, wod: initialWod, results: initialResults, mem
                         <Timer size={18} aria-hidden /> Timer
                       </Link>
                     )}
-                    <button type="button" onClick={() => setResultModalOpen(true)} className="w-full h-14 rounded-full bg-ac text-onac font-bold text-base hover:bg-ac/90 active:scale-[0.96] transition-[transform,background-color]">
+                    <button type="button" onClick={() => setResultModalOpen(true)} className="w-full h-14 rounded-full bg-t text-bg font-bold text-base hover:bg-ac/90 active:scale-[0.96] transition-[transform,background-color]">
                       Registrar resultado
                     </button>
                   </div>

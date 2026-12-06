@@ -407,7 +407,7 @@ export function AthleteDashboard({ profile, prs, movements = [], today = null, h
             )
           })}
         </div>
-        <button type="button" onClick={() => setKpiPicker(false)} className="w-full h-[52px] mt-6 rounded-full bg-ac text-onac font-semibold">Listo</button>
+        <button type="button" onClick={() => setKpiPicker(false)} className="w-full h-[52px] mt-6 rounded-full bg-t text-bg font-semibold">Listo</button>
       </Modal>
 
       <LogSheet open={logTab !== null} tab={logTab ?? 'log'} onClose={() => setLogTab(null)} unit={unit}

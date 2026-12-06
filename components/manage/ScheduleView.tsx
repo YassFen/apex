@@ -72,7 +72,7 @@ export function ScheduleView({ profile, box, boxes, today, from, people, slots, 
 
         {slots.length === 0 ? (
           <Empty icon={<CalendarDays size={26} />} title="Arma la grilla de clases" body="Crea cada horario una vez (por ejemplo lunes a viernes 19:00) y se repite todas las semanas. Luego asignas coach y cupos."
-            action={<button type="button" onClick={() => setSlotEdit('new')} disabled={missing} className="h-12 px-6 rounded-full bg-ac text-onac font-bold disabled:opacity-40">Crear horario</button>} />
+            action={<button type="button" onClick={() => setSlotEdit('new')} disabled={missing} className="h-12 px-6 rounded-full bg-t text-bg font-bold disabled:opacity-40">Crear horario</button>} />
         ) : (
           <>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

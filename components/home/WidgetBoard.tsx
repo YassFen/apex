@@ -88,7 +88,7 @@ export function WidgetBoard({ scope, profile, widgets, header }: { scope: BoardS
               <p className="text-sm font-semibold min-w-0">Arrastra para ordenar</p>
               <div className="flex gap-2 flex-shrink-0">
                 <button type="button" onClick={() => setLayout(merge(null, widgets))} aria-label="Restablecer" className="size-10 rounded-full bg-p2 grid place-items-center"><ArrowCounterClockwise size={18} /></button>
-                <button type="button" onClick={finish} className="h-10 px-5 rounded-full bg-ac text-onac font-semibold">Listo</button>
+                <button type="button" onClick={finish} className="h-10 px-5 rounded-full bg-t text-bg font-semibold">Listo</button>
               </div>
             </div>
 
@@ -127,7 +127,7 @@ export function WidgetBoard({ scope, profile, widgets, header }: { scope: BoardS
             {visible.length === 0 && (
               <Card className="text-center py-10">
                 <p className="text-mu">Tu inicio está vacío.</p>
-                <button type="button" onClick={() => setEditing(true)} className="mt-3 h-10 px-5 rounded-full bg-ac text-onac font-semibold">Agregar widgets</button>
+                <button type="button" onClick={() => setEditing(true)} className="mt-3 h-10 px-5 rounded-full bg-t text-bg font-semibold">Agregar widgets</button>
               </Card>
             )}
           </motion.div>

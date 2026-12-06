@@ -123,7 +123,7 @@ export function ModalActions({ secondary, primary, onSecondary, onPrimary, prima
       </button>
       <button type={primaryType} onClick={onPrimary} disabled={busy || disabled}
         className={cn('h-[52px] rounded-full font-semibold text-[15px] active:scale-[0.97] transition disabled:opacity-50',
-          danger ? 'bg-rd text-white' : 'bg-ac text-onac hover:bg-ac/90')}>
+          danger ? 'bg-rd text-white' : 'bg-t text-bg hover:bg-t/90')}>
         {busy ? 'Un momento…' : primary}
       </button>
     </div>

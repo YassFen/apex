@@ -168,7 +168,7 @@ export function EventView({ profile, event, today, prs, benchmarks, canEdit }: {
               <p className="text-mu text-xs mt-2">La categoría define qué carga se compara con tus récords.</p>
               <div className="flex gap-2 mt-3">
                 <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={join} disabled={busy || (!!me && me.category === category && me.division === division)}
-                  className="flex-1 h-12 rounded-full bg-ac text-onac font-bold disabled:opacity-50">
+                  className="flex-1 h-12 rounded-full bg-t text-bg font-bold disabled:opacity-50">
                   {busy ? 'Un momento…' : me ? 'Guardar cambios' : 'Me inscribo'}
                 </motion.button>
                 {me && (
@@ -469,7 +469,7 @@ function FinalPlace({ eventId, me }: { eventId: string; me: EventDetail['partici
           <span className="text-mu">de</span>
           <input value={field} onChange={e => setField(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="Total" aria-label="Total de competidores"
             className="w-24 h-12 px-3 rounded-2xl bg-p2 text-center text-lg font-bold outline-none focus:ring-2 focus:ring-ac/50" />
-          <button type="button" onClick={save} disabled={busy || !place} className="ml-auto h-12 px-5 rounded-full bg-ac text-onac font-semibold disabled:opacity-50">
+          <button type="button" onClick={save} disabled={busy || !place} className="ml-auto h-12 px-5 rounded-full bg-t text-bg font-semibold disabled:opacity-50">
             {busy ? '…' : 'Guardar'}
           </button>
         </div>

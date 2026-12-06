@@ -22,7 +22,8 @@
 
 /* Palettes: the surface colors of the whole app. Each has a dark set (--d-*) and a light set (--l-*). */
 :root {
-  --d-bg: 0 0 0;       --d-p: 14 14 14;     --d-p2: 26 26 26;    --d-p3: 36 36 36;
+  /* Carbón (default): flat neutral greys, the hierarchy comes from the tone. */
+  --d-bg: 20 20 20;    --d-p: 31 31 31;     --d-p2: 51 51 51;    --d-p3: 56 56 56;
   --l-bg: 243 243 246; --l-p: 255 255 255;  --l-p2: 236 236 241; --l-p3: 224 224 231;
 }
 :root[data-palette="grafito"] {
@@ -55,7 +56,7 @@
   --c-p3: var(--d-p3);
 
   --c-t:  255 255 255;
-  --c-mu: 158 158 158;
+  --c-mu: 166 166 166;
   --c-fa: 110 110 110;
 
   --c-ac:   var(--ac-d);
@@ -389,3 +390,6 @@ input[type="range"].range { -webkit-appearance: none; appearance: none; height: 
 :root[data-surface="glass"][data-theme="light"] .bg-p2, :root[data-surface="glass"][data-theme="light"] .hover\:bg-p2:hover { background-color: rgb(var(--c-t) / .05); }
 :root[data-surface="glass"][data-theme="light"] .bg-p3, :root[data-surface="glass"][data-theme="light"] .hover\:bg-p3:hover { background-color: rgb(var(--c-t) / .09); }
 :root[data-surface="glass"][data-theme="light"] .glass-bar, :root[data-surface="glass"][data-theme="light"] header.bg-bg { background: rgb(255 255 255 / .6); }
+
+/* Screen titles (MacroFactor-style wordmark): widest, heaviest cut, uppercase. */
+.font-wide { font-stretch: 125%; font-variation-settings: 'wdth' 125; font-weight: 800; text-transform: uppercase; letter-spacing: -0.01em; }

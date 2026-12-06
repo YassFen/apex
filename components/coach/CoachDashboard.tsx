@@ -98,7 +98,7 @@ export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResu
             <div className="font-display text-3xl font-bold mb-2 tracking-tight">Crea tu box</div>
             <p className="text-mu text-sm mb-6 max-w-xs mx-auto text-pretty">Configura tu box para publicar WODs, invitar atletas y ver el leaderboard en vivo.</p>
             <Link href="/coach/create-box"
-              className="inline-flex items-center gap-2 h-12 px-6 rounded-full bg-ac text-onac font-bold hover:bg-ac/90 transition active:scale-95">
+              className="inline-flex items-center gap-2 h-12 px-6 rounded-full bg-t text-bg font-bold hover:bg-ac/90 transition active:scale-95">
               <Plus size={18} strokeWidth={2.5} aria-hidden /> Crear mi box
             </Link>
           </Card>

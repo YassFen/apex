@@ -8,7 +8,7 @@ export type Palette = 'negro' | 'grafito' | 'oceano' | 'bosque' | 'vino' | 'aren
 
 /** Surface palettes. `bg`/`card` are the dark-mode colors, only used to paint the picker. */
 export const PALETTES: { key: Palette; label: string; bg: string; card: string }[] = [
-  { key: 'negro',   label: 'Negro',   bg: 'rgb(0 0 0)',     card: 'rgb(26 26 26)' },
+  { key: 'negro',   label: 'Carbón',  bg: 'rgb(20 20 20)',  card: 'rgb(31 31 31)' },
   { key: 'grafito', label: 'Grafito', bg: 'rgb(13 15 18)',  card: 'rgb(31 35 42)' },
   { key: 'oceano',  label: 'Océano',  bg: 'rgb(5 12 24)',   card: 'rgb(18 33 56)' },
   { key: 'bosque',  label: 'Bosque',  bg: 'rgb(6 14 11)',   card: 'rgb(19 35 28)' },
