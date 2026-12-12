@@ -277,7 +277,7 @@ export function MemberFileView({ profile, box, person, me, today, days, membersh
   )
   return (
     <>
-      <Topbar title="Ficha" profile={profile} backHref={`/manage/members?box=${box.id}`} />
+      <Topbar pageHeader title="Ficha" profile={profile} backHref={`/manage/members?box=${box.id}`} />
 
       {/* Desktop: the file in columns */}
       <div className={deskPage}>

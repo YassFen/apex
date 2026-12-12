@@ -62,7 +62,7 @@ export function ManageHome({ profile, box, boxes, s, missing }: { profile: Profi
 
   return (
     <>
-      <Topbar title={box.name.length > 18 ? 'Resumen' : box.name} profile={profile} backHref={null} />
+      <Topbar pageHeader title={box.name.length > 18 ? 'Resumen' : box.name} profile={profile} backHref={null} />
 
       {/* Desktop: header with actions, KPI strip and a 12-column board */}
       <div className={deskPage}>

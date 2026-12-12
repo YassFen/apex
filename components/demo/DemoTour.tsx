@@ -48,7 +48,7 @@ const KEY = 'apex.demoTour'
 type TourState = { step: number; open: boolean; seen: boolean }
 
 function load(): TourState {
-  try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (v && typeof v.step === 'number') return v } catch {}
+  try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (v && typeof v.step === 'number') return { ...v, step: Math.max(0, Math.min(STEPS.length - 1, Math.floor(v.step))) } } catch {}
   return { step: 0, open: true, seen: false }
 }
 

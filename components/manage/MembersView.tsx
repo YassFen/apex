@@ -69,7 +69,7 @@ export function MembersView({ me, profile, box, boxes, rows, initialFilter, miss
 
   return (
     <>
-      <Topbar title="Personas" profile={profile} backHref={null} actions={
+      <Topbar pageHeader title="Personas" profile={profile} backHref={null} actions={
         <button type="button" onClick={invite} aria-label="Invitar"
           className="lg:hidden inline-flex items-center gap-1.5 h-10 px-3 sm:px-4 rounded-full bg-ac text-onac text-sm font-bold">
           <UserPlus size={16} aria-hidden /><span className="hidden sm:inline">Invitar</span>

@@ -13,7 +13,7 @@ export default async function ManageBanners({ searchParams }: { searchParams: Pr
   const { data, error } = await supabase.from('banners').select('*').eq('box_id', box.id).order('position')
   return (
     <>
-      <Topbar title="Banners" profile={profile} backHref={null} />
+      <Topbar pageHeader title="Banners" profile={profile} backHref={null} />
       <div className="p-4 lg:px-8 xl:px-10 lg:pt-2 lg:pb-12 grid grid-cols-1 gap-4 lg:gap-5 max-w-2xl lg:max-w-none 2xl:max-w-[1600px] w-full">
         <div className="hidden lg:block"><DeskHeader eyebrow={box.name} title="Banners" sub="Mensajes destacados arriba del inicio de tus atletas y coaches. Toca uno de la lista para verlo en grande." /></div>
         <BoxTabs boxes={boxes} current={box.id} base="/manage/banners" />

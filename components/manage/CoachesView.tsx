@@ -44,7 +44,7 @@ export function CoachesView({ profile, box, boxes, today, period, from, to, coac
 
   return (
     <>
-      <Topbar title="Coaches" profile={profile} backHref={null} />
+      <Topbar pageHeader title="Coaches" profile={profile} backHref={null} />
 
       {/* Desktop: table of coaches, chart and notices side by side */}
       <div className={deskPage}>

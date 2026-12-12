@@ -18,6 +18,8 @@ interface TopbarProps {
   desktopTitle?: string
   /** PC only (lg+): header buttons before the bell (the phone's floating "+" becomes these). */
   desktopActions?: React.ReactNode
+  /** The page draws its own big header on PC: keep only the back arrow, bell and avatar there. */
+  pageHeader?: boolean
 }
 
 /**
@@ -39,7 +41,7 @@ function parentOf(pathname: string): string | null {
  * system back button. Notifications and Settings live on every screen.
  * On PC (lg+) it grows into a page header: bigger title, optional subtitle and header buttons.
  */
-export function Topbar({ title, profile, actions, backHref, subtitle, desktopTitle, desktopActions }: TopbarProps) {
+export function Topbar({ title, profile, actions, backHref, subtitle, desktopTitle, desktopActions, pageHeader }: TopbarProps) {
   const pathname = usePathname()
   const router = useRouter()
   const back = backHref === undefined ? parentOf(pathname) : backHref
@@ -48,7 +50,7 @@ export function Topbar({ title, profile, actions, backHref, subtitle, desktopTit
     : title
 
   return (
-    <header className="h-[64px] lg:h-[88px] flex items-center justify-between gap-2 lg:gap-6 px-4 lg:px-8 xl:px-10 sticky top-0 bg-bg z-20 pt-[env(safe-area-inset-top)] box-content">
+    <header className={`h-[64px] ${pageHeader ? 'lg:h-[64px]' : 'lg:h-[88px]'} flex items-center justify-between gap-2 lg:gap-6 px-4 lg:px-8 xl:px-10 sticky top-0 bg-bg z-20 pt-[env(safe-area-inset-top)] box-content`}>
       <div className="flex items-center gap-1 min-w-0">
         {back && (
           <motion.button type="button" whileTap={{ scale: 0.88 }} aria-label="Volver"
@@ -58,7 +60,7 @@ export function Topbar({ title, profile, actions, backHref, subtitle, desktopTit
             <CaretLeft size={24} weight="bold" />
           </motion.button>
         )}
-        <div className="min-w-0">
+        <div className={pageHeader ? 'min-w-0 lg:hidden' : 'min-w-0'}>
           {back
             ? <h1 className="text-[18px] lg:text-[22px] font-semibold min-w-0 truncate leading-tight">{text}</h1>
             : <h1 className={`font-wide min-w-0 leading-none whitespace-nowrap lg:truncate ${title.length > 14 ? 'text-[19px]' : title.length > 9 ? 'text-[23px]' : 'text-[28px]'} lg:text-[30px] xl:text-[34px]`}>{text}</h1>}

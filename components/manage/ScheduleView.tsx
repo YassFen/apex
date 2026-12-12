@@ -64,7 +64,7 @@ export function ScheduleView({ profile, box, boxes, today, from, people, slots, 
 
   return (
     <>
-      <Topbar title="Horarios" profile={profile} backHref={null} actions={
+      <Topbar pageHeader title="Horarios" profile={profile} backHref={null} actions={
         <button type="button" onClick={() => setSlotEdit('new')} disabled={missing} aria-label="Nuevo horario"
           className="lg:hidden inline-flex items-center gap-1.5 h-10 px-3 sm:px-4 rounded-full bg-ac text-onac text-sm font-bold disabled:opacity-40">
           <Plus size={16} weight="bold" aria-hidden /><span className="hidden sm:inline">Nuevo horario</span>
