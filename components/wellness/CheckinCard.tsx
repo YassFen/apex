@@ -98,7 +98,8 @@ export function CheckinCard({ userId, today }: { userId: string; today: string }
           className="flex-1 h-11 rounded-full bg-t text-bg font-semibold text-sm disabled:opacity-40">Guardar</button>
         <button type="button" onClick={skip} className="h-11 px-4 rounded-full bg-p2 text-sm font-medium">Hoy no</button>
       </div>
-      <button type="button" onClick={never} className="self-start text-xs text-mu underline underline-offset-4">No volver a preguntar</button>
+      <button type="button" onClick={never} className="w-full min-h-[44px] rounded-full bg-p2 text-sm font-medium text-t">No volver a preguntar</button>
+      <p className="text-xs text-mu text-center -mt-1">Es opcional. Puedes volver a activarlo en Ajustes, Entrenamiento.</p>
     </section>
   )
 }

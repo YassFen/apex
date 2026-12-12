@@ -31,8 +31,7 @@ export function WodLeaderboard({ results, currentUserId, bumps = null, onBump }:
       <div className="flex items-end justify-between gap-3">
         <SectionHeader title="Leaderboard" />
         <span className="text-sm text-mu tabular-nums pb-0.5">
-          {results.length} {results.length === 1 ? 'atleta' : 'atletas'}
-          {myIndex >= 0 && <> · vas #{myIndex + 1}</>}
+          {myIndex >= 0 && <>Vas #{myIndex + 1}</>}
         </span>
       </div>
       <ol className="rounded-2xl bg-p overflow-hidden divide-y divide-[var(--ln)]">

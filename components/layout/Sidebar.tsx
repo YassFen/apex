@@ -5,17 +5,22 @@ import { usePathname } from 'next/navigation'
 import {
   LayoutGrid, TrendingUp, Timer, Flame, Activity,
   BarChart3, Calculator, Users, User, Trophy, Dumbbell,
-  ArrowLeftRight, ChevronDown, History, CalendarDays, Medal, BookOpenText, Gear, Flag,
+  ChevronDown, History, CalendarDays, Medal, BookOpenText, Gear, UserCircle, Storefront,
   CalendarCheck, Megaphone, Ticket, ChalkboardTeacher, ChartPieSlice, ShieldCheck, Lifebuoy, RectangleDashed, ShieldStar, Books,
 } from '@/components/ui/icons'
 import { cn } from '@/lib/utils/cn'
 import { useShell, MODE_LABEL } from '@/lib/hooks/useShell'
-import { useModeSwitch } from '@/lib/hooks/useModeSwitch'
+import { RoleSwitch } from '@/components/layout/RoleSwitch'
 import { APP_VERSION } from '@/lib/constants/version'
 import type { Profile } from '@/lib/types/database'
 
 // Analytics is coach-only (box-level stats). Athletes see their own history in /prs.
 const ATHLETE_NAV = [
+  { label: 'Mi cuenta', items: [
+    { href: '/settings/profile', icon: UserCircle, label: 'Mi perfil' },
+    { href: '/store',        icon: Storefront, label: 'Tienda' },
+    { href: '/plan',         icon: Ticket,     label: 'Mi plan' },
+  ]},
   { label: 'Entrenar', items: [
     { href: '/dashboard',    icon: LayoutGrid, label: 'Inicio' },
     { href: '/wod',          icon: Flame,      label: 'WOD del día', dot: true },
@@ -29,20 +34,20 @@ const ATHLETE_NAV = [
     { href: '/prs',          icon: TrendingUp, label: 'Récords' },
     { href: '/benchmarks',   icon: Trophy,     label: 'Benchmarks' },
     { href: '/competitions', icon: Medal,      label: 'Competencias' },
-    { href: '/challenges',   icon: Flag,       label: 'Retos' },
     { href: '/announcements', icon: Megaphone, label: 'Comunicados' },
   ]},
   { label: 'Herramientas', items: [
     { href: '/calc',         icon: Calculator, label: 'Calculadora RM' },
     { href: '/movements',    icon: BookOpenText, label: 'Ejercicios' },
   ]},
-  { label: 'Cuenta', items: [
+  { label: 'Ajustes', items: [
     { href: '/support',      icon: Lifebuoy,   label: 'Ayuda' },
     { href: '/settings',     icon: Gear,       label: 'Configuración' },
   ]},
 ]
 
 const COACH_NAV = [
+  { label: 'Mi cuenta', items: [{ href: '/settings/profile', icon: UserCircle, label: 'Mi perfil' }] },
   { label: 'Box', items: [
     { href: '/dashboard',           icon: LayoutGrid, label: 'Inicio' },
     { href: '/coach/publish-wod',   icon: Flame,      label: 'WOD' },
@@ -53,7 +58,7 @@ const COACH_NAV = [
     { href: '/coach/wod-live',      icon: Activity,   label: 'En vivo', dot: true },
     { href: '/coach/athletes',      icon: Users,      label: 'Atletas' },
     { href: '/analytics',           icon: BarChart3,  label: 'Estadísticas' },
-    { href: '/challenges',          icon: Flag,       label: 'Retos' },
+    { href: '/league',              icon: ShieldStar, label: 'Liga y retos' },
     { href: '/announcements',       icon: Megaphone,  label: 'Comunicados' },
   ]},
   { label: 'Herramientas', items: [
@@ -61,13 +66,14 @@ const COACH_NAV = [
     { href: '/movements',           icon: BookOpenText, label: 'Ejercicios' },
     { href: '/timer',               icon: Timer,      label: 'Timer' },
   ]},
-  { label: 'Cuenta', items: [
+  { label: 'Ajustes', items: [
     { href: '/support',             icon: Lifebuoy,   label: 'Ayuda' },
     { href: '/settings',            icon: Gear,       label: 'Configuración' },
   ]},
 ]
 
 const ADMIN_NAV = [
+  { label: 'Mi cuenta', items: [{ href: '/settings/profile', icon: UserCircle, label: 'Mi perfil' }] },
   { label: 'Administración', items: [
     { href: '/manage',               icon: ChartPieSlice,     label: 'Resumen' },
     { href: '/manage/members',       icon: Users,             label: 'Personas' },
@@ -79,7 +85,7 @@ const ADMIN_NAV = [
     { href: '/coach/library',        icon: Books,             label: 'Biblioteca de WODs' },
     { href: '/coach/competitions',   icon: Medal,             label: 'Competencias del box' },
   ]},
-  { label: 'Cuenta', items: [
+  { label: 'Ajustes', items: [
     { href: '/support',              icon: Lifebuoy,          label: 'Ayuda' },
     { href: '/settings',             icon: Gear,              label: 'Configuración' },
   ]},
@@ -87,8 +93,7 @@ const ADMIN_NAV = [
 
 export function Sidebar({ profile, isOpen, onClose }: { profile: Profile; isOpen: boolean; onClose: () => void }) {
   const pathname = usePathname()
-  const { viewMode, canSwitchMode, boxes, activeBoxId, setActiveBoxId, isPlatformAdmin } = useShell()
-  const { go, next } = useModeSwitch()
+  const { viewMode, boxes, activeBoxId, setActiveBoxId, isPlatformAdmin } = useShell()
   const nav = viewMode === 'admin' ? ADMIN_NAV : viewMode === 'coach' ? COACH_NAV : ATHLETE_NAV
   const initials = profile.full_name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
 
@@ -103,7 +108,7 @@ export function Sidebar({ profile, isOpen, onClose }: { profile: Profile; isOpen
         </div>
 
         {/* Box selector + mode toggle */}
-        {(boxes.length > 0 || canSwitchMode) && (
+        {(
           <div className="px-3 pb-3 flex flex-col gap-2">
             {boxes.length > 0 && (
               <label className="relative block">
@@ -122,17 +127,7 @@ export function Sidebar({ profile, isOpen, onClose }: { profile: Profile; isOpen
                 <ChevronDown size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-fa pointer-events-none" />
               </label>
             )}
-            {canSwitchMode && (
-              <button
-                onClick={() => go(next)}
-                className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors bg-p2 text-mu hover:bg-p3 hover:text-t"
-                aria-label="Cambiar modo"
-              >
-                <ArrowLeftRight size={13} />
-                Modo {MODE_LABEL[viewMode]}
-                <span className="ml-auto text-[10px] font-normal opacity-60">cambiar</span>
-              </button>
-            )}
+            <RoleSwitch variant="sidebar" />
           </div>
         )}
 

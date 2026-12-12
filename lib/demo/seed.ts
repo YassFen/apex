@@ -321,6 +321,41 @@ export function buildSeed(today: string): Store {
     if (i === 10) { mEvent(m, 'frozen', 24, { reason: 'Vacaciones' }); mEvent(m, 'reactivated', 14, { days: 10 }) }
   })
 
+  /* ── Plans store (020): how to pay, the demo athlete's own plan and purchase requests ── */
+  const PLAN_TEXT: Record<string, [string, string | null] | undefined> = {
+    'plan-full': ['Todas las clases del mes, open box incluido.', 'https://www.mercadopago.cl/'],
+    'plan-12': ['Ideal si vienes 3 veces por semana. Las clases no usadas no se acumulan.', null],
+    'plan-q': ['Ahorra un 12% frente a pagar mes a mes.', 'https://www.flow.cl/'],
+  }
+  membership_plans.forEach(p => { const t = PLAN_TEXT[p.id]; p.description = t?.[0] ?? null; p.payment_url = t?.[1] ?? null })
+  membership_plans.push({ id: 'plan-rocca', box_id: BOX2, name: 'Mensual Rocca', kind: 'unlimited', classes_count: null, duration_days: 30, price: 48000, currency: 'CLP', is_active: true,
+    description: 'Clases ilimitadas en Rocca Box Viña.', payment_url: null, created_at: iso(addDaysISO(today, -190)) })
+  boxes[0].payment_info = { holder: 'CrossFit Cordillera SpA', rut: '76.543.210-K', bank: 'Banco de Chile', account_type: 'Cuenta corriente', account_number: '00-123-45678-09', email: 'pagos@crossfitcordillera.cl', notes: 'En el comentario pon tu nombre y el plan.' }
+  boxes[1].payment_info = null
+  {
+    const p12 = membership_plans[1], full = membership_plans[0]
+    const oldStart = addDaysISO(today, -40)
+    const old: Row = { id: 'ms-me-old', box_id: BOX, user_id: DEMO_USER_ID, plan_id: full.id, plan_name: full.name, kind: full.kind, starts_on: oldStart, ends_on: addDaysISO(oldStart, 29),
+      classes_total: null, classes_used: 0, status: 'active', frozen_on: null, created_by: DEMO_USER_ID, created_at: iso(oldStart, '09:00') }
+    const curStart = addDaysISO(today, -10)
+    const cur: Row = { id: 'ms-me', box_id: BOX, user_id: DEMO_USER_ID, plan_id: p12.id, plan_name: p12.name, kind: p12.kind, starts_on: curStart, ends_on: addDaysISO(curStart, 29),
+      classes_total: 12, classes_used: 3, status: 'active', frozen_on: null, created_by: DEMO_USER_ID, created_at: iso(curStart, '09:00') }
+    memberships.push(old, cur)
+    membership_events.push(
+      { id: 'mev-me-0', membership_id: old.id, box_id: BOX, user_id: DEMO_USER_ID, type: 'assigned', happened_on: oldStart, reason: full.name, days: null, created_by: DEMO_USER_ID, created_at: iso(oldStart, '09:00') },
+      { id: 'mev-me-1', membership_id: cur.id, box_id: BOX, user_id: DEMO_USER_ID, type: 'renewed', happened_on: curStart, reason: p12.name, days: null, created_by: DEMO_USER_ID, created_at: iso(curStart, '09:00') },
+    )
+  }
+  const reqRow = (id: string, user: string, plan: string, status: string, ago: number, extra: Row = {}): Row => ({
+    id, box_id: BOX, plan_id: plan, user_id: user, status, method: 'transfer', note: null, reason: null, membership_id: null,
+    created_at: iso(addDaysISO(today, -ago), '18:40'), decided_at: status === 'pending' ? null : iso(addDaysISO(today, -ago), '20:10'), decided_by: status === 'pending' ? null : DEMO_USER_ID, ...extra })
+  const plan_requests: Row[] = [
+    reqRow('req-1', 'demo-ath-3', 'plan-q', 'pending', 0, { note: 'Transferí desde la cuenta de mi pareja (Camila R.).' }),
+    reqRow('req-2', 'demo-ath-9', 'plan-12', 'pending', 1, { method: 'link' }),
+    reqRow('req-3', 'demo-ath-5', 'plan-full', 'rejected', 6, { reason: 'No llegó la transferencia, revisa el número de cuenta.' }),
+    reqRow('req-me', DEMO_USER_ID, 'plan-12', 'approved', 10, { membership_id: 'ms-me' }),
+  ]
+
   const member_files: Row[] = athletes.slice(0, 8).map((a, i) => ({
     box_id: BOX, user_id: a.id, phone: `+56 9 ${5000 + i * 137} ${1000 + i * 411}`, emergency_contact: i % 2 ? 'Mamá · +56 9 7777 0000' : null,
     birth_date: `${1985 + ((i * 5) % 18)}-0${1 + (i % 9)}-1${i % 9}`, notes: i === 7 ? 'Paga por transferencia los días 5.' : i === 2 ? 'Rodilla derecha operada en 2024: sin saltos altos.' : null, updated_at: iso(today),
@@ -440,7 +475,7 @@ export function buildSeed(today: string): Store {
     banners, support_tickets,
     platform_admins: [{ user_id: DEMO_USER_ID, created_at: iso(today) }], app_error_status: [],
     admin_audit_log: [{ id: 'audit-1', admin_id: DEMO_USER_ID, action: 'box_plan', target: 'Rocca Box Viña', detail: { from: 'pro', to: 'free' }, created_at: iso(addDaysISO(today, -6)) }],
-    membership_plans, memberships, membership_events, member_files, class_slots, class_overrides, class_bookings, coach_issues, announcements, announcement_reads,
+    membership_plans, memberships, membership_events, plan_requests, member_files, class_slots, class_overrides, class_bookings, coach_issues, announcements, announcement_reads,
     challenges, challenge_participants, challenge_entries,
     profiles, boxes, box_members, movements, daily_wods, wod_results, wod_result_bumps: bumps, pr_records, benchmarks,
     events, event_workouts, event_participants, event_results, personal_logs, goals, wod_templates: [],

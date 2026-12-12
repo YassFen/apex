@@ -22,11 +22,22 @@ interface WodMovement {
   reps: string
   weight: string
   category: MovementCategory | ''
+  section: Section
 }
 
-const EMPTY_MOV = (): WodMovement => ({
-  name: '', reps: '', weight: '', category: '',
-})
+// Saved as `section` on each movement; WodView reads these exact values ('enfoque' = first part, 'skill' = middle, 'wod' = main).
+type Section = 'enfoque' | 'skill' | 'wod'
+const SECTIONS: { key: Section; label: string; title: string }[] = [
+  { key: 'enfoque', label: 'Enfoque', title: 'Enfoque / trabajo inicial' },
+  { key: 'skill',   label: 'Skill',   title: 'Trabajo intermedio / skill' },
+  { key: 'wod',     label: 'WOD',     title: 'WOD del día' },
+]
+function sectionOf(raw: unknown): Section {
+  const t = String(raw ?? '').toLowerCase()
+  if (/enfoque|foco|focus|inicial|fuerza|strength/.test(t)) return 'enfoque'
+  if (/skill|t[eé]cnica|intermedio|accesorio/.test(t)) return 'skill'
+  return 'wod'
+}
 
 const WOD_TYPE_INFO: Record<WodType, { label: string; desc: string; cls: string }> = {
   fortime:  { label: 'For Time', desc: 'Completar lo antes posible',                      cls: 'border-or/30 bg-or/10 text-or' },
@@ -93,8 +104,14 @@ function buildWodText(args: {
   const titleLine = title ? `\n📌 ${title.toUpperCase()}` : ''
   const typeLine  = `\n⚡ ${typeLabel.toUpperCase()}${timeLine}`
   const descLine  = desc ? `\n\n${desc}` : ''
+  const used = SECTIONS.filter(s => movs.some(m => m.section === s.key))
+  const grouped = used.length > 1
+  let n = 0
   const movLines = movs.length
-    ? '\n\n' + movs.map((m, i) => `${i + 1}. ${formatMovExport(m)}`).join('\n')
+    ? '\n\n' + used.map(s => {
+        const lines = movs.filter(m => m.section === s.key).map(m => `${++n}. ${formatMovExport(m)}`).join('\n')
+        return grouped ? `*${s.title.toUpperCase()}*\n${lines}` : lines
+      }).join('\n\n')
     : ''
   const footer = `\n\n💪 ¡Dale con todo, APEX!`
   return `${header}${titleLine}${typeLine}${descLine}${movLines}${footer}`
@@ -136,6 +153,7 @@ export function PublishWodPanel({
     (base?.movements as any[] ?? []).map((m: any) => ({
       name: m.name ?? '', reps: m.reps ?? '', weight: m.weight ?? '',
       category: movCategory(m.name ?? '', allMovements),
+      section: sectionOf(m.section),
     }))
   )
 
@@ -148,7 +166,8 @@ export function PublishWodPanel({
       const d = JSON.parse(localStorage.getItem(draftKey) ?? 'null')
       if (d && d.date === date && (d.title || d.movs?.length)) {
         setTitle(d.title ?? ''); setType(d.type ?? 'fortime'); setDesc(d.desc ?? '')
-        setDuration(d.duration ?? ''); setWodMovs(d.movs ?? [])
+        setDuration(d.duration ?? '')
+        setWodMovs(((d.movs ?? []) as any[]).map(m => ({ ...m, section: sectionOf(m?.section) })))
         fire('Recuperamos tu borrador', 'info')
       }
     } catch {}
@@ -175,9 +194,11 @@ export function PublishWodPanel({
   const [mReps, setMReps]   = useState('')
   const [mWeight, setMWeight] = useState('')
   const [mError, setMError] = useState<string | null>(null)
+  const [mSection, setMSection] = useState<Section>('wod')
 
-  function openAddMov() {
+  function openAddMov(section: Section = 'wod') {
     setEditingIdx(null)
+    setMSection(section)
     setMCat('Levantamiento'); setMName(''); setMReps(''); setMWeight('')
     setMError(null)
     setMovEditorOpen(true)
@@ -187,6 +208,7 @@ export function PublishWodPanel({
     const m = wodMovs[idx]
     if (!m) return
     setEditingIdx(idx)
+    setMSection(m.section)
     setMCat(CAT_TO_GROUP[m.category as string] || 'Levantamiento')
     setMName(m.name)
     setMReps(m.reps)
@@ -240,6 +262,7 @@ export function PublishWodPanel({
       reps: mReps.trim(),
       weight: needsWeight ? mWeight.trim() : '',
       category: cat,
+      section: mSection,
     }
 
     if (editingIdx !== null) {
@@ -256,6 +279,10 @@ export function PublishWodPanel({
     if (e.key !== 'Enter') return
     e.preventDefault()
     saveMovement()
+  }
+
+  function setSection(i: number, section: Section) {
+    setWodMovs(prev => prev.map((m, idx) => idx === i ? { ...m, section } : m))
   }
 
   function removeMovement(i: number) {
@@ -482,20 +509,32 @@ export function PublishWodPanel({
                   key={i}
                   index={i}
                   mov={m}
+                  onSection={s => setSection(i, s)}
                   onEdit={() => openEditMov(i)}
                   onDelete={() => removeMovement(i)}
                 />
               ))}
 
               {!movEditorOpen ? (
-                <button type="button" onClick={openAddMov}
-                  className="w-full py-3 rounded-xl border border-dashed border-[var(--ln2)] text-mu text-sm font-semibold hover:text-ac hover:border-ac/30 transition flex items-center justify-center gap-2">
-                  <Plus size={14} strokeWidth={2.5} /> Agregar movimiento
-                </button>
+                <div className="flex flex-col gap-2">
+                  <button type="button" onClick={() => openAddMov('wod')}
+                    className="w-full py-3 rounded-xl border border-dashed border-[var(--ln2)] text-mu text-sm font-semibold hover:text-ac hover:border-ac/30 transition flex items-center justify-center gap-2">
+                    <Plus size={14} strokeWidth={2.5} /> Agregar movimiento
+                  </button>
+                  <div className="flex gap-2">
+                    {([['enfoque', '+ Enfoque inicial'], ['skill', '+ Skill']] as const).map(([k, label]) => (
+                      <button key={k} type="button" onClick={() => openAddMov(k)}
+                        className="flex-1 py-2 rounded-xl bg-p2 text-mu text-xs font-bold hover:text-ac transition">
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ) : (
                 <div className="p-4 bg-p3 rounded-xl border border-ac/15">
                   <div className="text-xs text-ac font-semibold mb-2.5">
                     {editingIdx !== null ? 'Editar movimiento' : 'Agregar movimiento'}
+                    {mSection !== 'wod' && ` · ${SECTIONS.find(s => s.key === mSection)?.label}`}
                   </div>
 
                   <div className="flex gap-1.5 flex-wrap mb-2.5">
@@ -653,12 +692,13 @@ function Label({ children, small }: { children: React.ReactNode; small?: boolean
 }
 
 // ── Display row (read-only; click to edit) ─────────────────────────────────────
-function MovDisplayRow({ index, mov, onEdit, onDelete }: {
-  index: number; mov: WodMovement; onEdit: () => void; onDelete: () => void
+function MovDisplayRow({ index, mov, onEdit, onDelete, onSection }: {
+  index: number; mov: WodMovement; onEdit: () => void; onDelete: () => void; onSection: (s: Section) => void
 }) {
   const showWeight = shouldShowWeight(mov.category)
   return (
-    <div className="rounded-xl border border-[var(--ln)] bg-p3 flex items-center gap-3 px-3 py-3">
+    <div className="rounded-xl border border-[var(--ln)] bg-p3 flex flex-col gap-2 px-3 py-3">
+    <div className="flex items-center gap-3">
       <div className="w-7 h-7 rounded-full bg-ac text-onac grid place-items-center font-display font-bold text-xs flex-shrink-0 tracking-tight">
         {index + 1}
       </div>
@@ -683,6 +723,15 @@ function MovDisplayRow({ index, mov, onEdit, onDelete }: {
               className="w-8 h-8 rounded-full bg-rd/10 border border-rd/20 text-rd grid place-items-center hover:bg-rd/20 transition flex-shrink-0">
         <Trash2 size={13} strokeWidth={2} />
       </button>
+    </div>
+      <div role="radiogroup" aria-label="Parte del WOD" className="flex gap-1 p-0.5 rounded-lg bg-p2 self-start">
+        {SECTIONS.map(s => (
+          <button key={s.key} type="button" role="radio" aria-checked={mov.section === s.key} onClick={() => onSection(s.key)}
+            className={cn('px-3 py-1 rounded-md text-[11px] font-bold transition-colors', mov.section === s.key ? 'bg-ac text-onac' : 'text-mu hover:text-t')}>
+            {s.label}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }

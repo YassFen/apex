@@ -1,6 +1,6 @@
 // Membership state shared by the administrator screens and the athlete's own view.
 import { addDaysISO, daysBetween } from '@/lib/utils/dates'
-import type { Membership } from '@/lib/types/database'
+import type { Membership, MembershipPlan } from '@/lib/types/database'
 
 export type PlanState = 'none' | 'active' | 'expiring' | 'expired' | 'frozen' | 'no_classes'
 export const EXPIRING_DAYS = 7
@@ -92,4 +92,78 @@ export function money(value: number | null, currency = 'CLP'): string {
   if (value === null || value === undefined) return 'Sin precio'
   try { return new Intl.NumberFormat('es-CL', { style: 'currency', currency, maximumFractionDigits: currency === 'CLP' ? 0 : 2 }).format(value) }
   catch { return `${value} ${currency}` }
+}
+
+// ─── Store (020): plans for sale, how to pay, purchase requests ─────────────────
+
+/** A plan as the store shows it. description/payment_url exist once 020 ran. */
+export type StorePlan = MembershipPlan & { description?: string | null; payment_url?: string | null }
+
+/** Bank transfer details of a box (boxes.payment_info, 020). */
+export interface PaymentInfo { bank?: string; account_type?: string; account_number?: string; rut?: string; holder?: string; email?: string; notes?: string }
+export const PAYMENT_FIELDS: { key: keyof PaymentInfo; label: string; max: number; copy: boolean }[] = [
+  { key: 'holder', label: 'Nombre', max: 80, copy: true },
+  { key: 'rut', label: 'RUT', max: 20, copy: true },
+  { key: 'bank', label: 'Banco', max: 60, copy: true },
+  { key: 'account_type', label: 'Tipo de cuenta', max: 40, copy: false },
+  { key: 'account_number', label: 'Número de cuenta', max: 40, copy: true },
+  { key: 'email', label: 'Correo', max: 120, copy: true },
+  { key: 'notes', label: 'Indicaciones', max: 300, copy: false },
+]
+
+/** Keeps the known keys, trimmed and capped. Null when nothing is filled. */
+export function cleanPaymentInfo(raw: unknown): PaymentInfo | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const out: PaymentInfo = {}
+  for (const f of PAYMENT_FIELDS) {
+    const v = (raw as Record<string, unknown>)[f.key]
+    if (typeof v === 'string' && v.trim()) out[f.key] = v.trim().slice(0, f.max)
+  }
+  return Object.keys(out).length ? out : null
+}
+
+/** A payment link is used only when it is a plain https URL (same rule as the database). */
+export function safePaymentUrl(url: string | null | undefined): string | null {
+  const u = (url ?? '').trim()
+  if (!u || u.length > 400 || !/^https:\/\/[^\s<>"]+$/i.test(u)) return null
+  try { return new URL(u).protocol === 'https:' ? u : null } catch { return null }
+}
+
+const DURATION_LABELS: [number, string][] = [[7, '1 semana'], [30, '1 mes'], [90, '3 meses'], [180, '6 meses'], [365, '1 año']]
+export const durationLabel = (d: number) => DURATION_LABELS.find(x => x[0] === d)?.[1] ?? `${d} días`
+
+/** "12 clases · 1 mes" / "Clases ilimitadas · 3 meses". */
+export function planSummary(p: { kind: string; classes_count: number | null; duration_days: number }): string {
+  return `${p.kind === 'classes' ? `${p.classes_count ?? 0} clases` : 'Clases ilimitadas'} · ${durationLabel(p.duration_days)}`
+}
+
+/** Where a newly bought plan starts: today, or the day after the plans still running end. Mirrors approve_plan_request(). */
+export function renewalStart(rows: Membership[], today: string): string {
+  const ends = rows.filter(m => m.status !== 'cancelled' && m.ends_on >= today).map(m => m.ends_on).sort()
+  return ends.length ? addDaysISO(ends[ends.length - 1], 1) : today
+}
+
+export type PlanRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled'
+export interface PlanRequest {
+  id: string; box_id: string; plan_id: string; user_id: string; status: PlanRequestStatus; method: 'transfer' | 'link'
+  note: string | null; reason: string | null; membership_id: string | null; created_at: string; decided_at: string | null; decided_by: string | null
+}
+export const REQUEST_STATUS_META: Record<PlanRequestStatus, { label: string; color: 'green' | 'orange' | 'red' | 'neutral' }> = {
+  pending:   { label: 'Esperando al box', color: 'orange' },
+  approved:  { label: 'Aprobada', color: 'green' },
+  rejected:  { label: 'Rechazada', color: 'red' },
+  cancelled: { label: 'Retirada', color: 'neutral' },
+}
+
+/** What the home card and "Mi plan" say about a plan. */
+export interface PlanSnapshot {
+  name: string; kind: 'unlimited' | 'classes'; state: PlanState; startsOn: string; endsOn: string; daysLeft: number
+  classesTotal: number | null; classesUsed: number; classesLeft: number | null
+}
+export function planSnapshot(m: Membership, today: string): PlanSnapshot {
+  return {
+    name: m.plan_name, kind: m.kind, state: planState(m, today), startsOn: m.starts_on, endsOn: m.ends_on,
+    daysLeft: Math.max(0, daysBetween(today, m.ends_on)), classesTotal: m.kind === 'classes' ? (m.classes_total ?? 0) : null,
+    classesUsed: m.classes_used, classesLeft: classesLeft(m),
+  }
 }

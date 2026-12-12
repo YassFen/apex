@@ -1,32 +1,7 @@
-import { createClient } from '@/lib/supabase/server'
-import { getUser, getProfile } from '@/lib/supabase/session'
 import { redirect } from 'next/navigation'
-import { loadChallenges } from '@/lib/utils/challenges'
-import { todayISO } from '@/lib/utils/dates'
-import { ChallengesView } from '@/components/challenges/ChallengesView'
-import type { Profile } from '@/lib/types/database'
 
+// Retos now live inside Liga (section #retos). Old links (/challenges?open=<id>) keep working.
 export default async function ChallengesPage({ searchParams }: { searchParams: Promise<{ open?: string }> }) {
-  const supabase = await createClient()
-  const user = await getUser()
-  if (!user) redirect('/auth/login')
-  const p = await getProfile(user.id)
-  const profile = p as Profile | null
-  if (!profile) redirect('/auth/login')
-
-  const [{ data: owned }, { data: members }] = await Promise.all([
-    supabase.from('boxes').select('id, name').eq('owner_id', user.id),
-    supabase.from('box_members').select('boxes(id, name)').eq('user_id', user.id).eq('is_active', true),
-  ])
-  const boxMap = new Map<string, { id: string; name: string }>()
-  for (const b of (owned ?? []) as any[]) boxMap.set(b.id, { id: b.id, name: b.name })
-  for (const m of (members ?? []) as any[]) if (m.boxes?.id) boxMap.set(m.boxes.id, { id: m.boxes.id, name: m.boxes.name })
-  const boxes = [...boxMap.values()]
-
-  const { data: movs } = await supabase.from('movements').select('name').order('name')
-  const challenges = await loadChallenges(supabase, user.id, boxes.map(b => b.id))
   const { open } = await searchParams
-
-  return <ChallengesView profile={profile} boxes={boxes} challenges={challenges} today={todayISO()} openId={open ?? null}
-    movementNames={((movs ?? []) as any[]).map(m => m.name as string)} />
+  redirect(open ? `/league?reto=${encodeURIComponent(open)}#retos` : '/league#retos')
 }

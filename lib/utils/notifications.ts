@@ -1,7 +1,7 @@
 // In-app notices, computed from data on each page load (no table): event countdowns,
 // tomorrow's WOD, today's WOD still to log, new box events.
 // Ids change at each threshold (7/3/1/0 days) so the same event can notify again.
-import { addDaysISO, daysBetween } from '@/lib/utils/dates'
+import { addDaysISO, daysBetween, formatDateOnly } from '@/lib/utils/dates'
 
 export type NoticeKind = 'event' | 'wod' | 'log' | 'box_event' | 'support'
 
@@ -22,9 +22,35 @@ export interface NoticeInput {
   wods: { id: string; date: string; title: string; boxName: string; visible: boolean; myResult: boolean }[]
   /** Support answers not read yet. */
   replies?: { id: string; date: string; at: string }[]
+  /** Classes the person booked (status booked) from today on. */
+  classes?: BookedClassNotice[]
 }
 
-export function buildNotices({ today, myEvents, newBoxEvents, wods, replies = [] }: NoticeInput): Notice[] {
+export interface BookedClassNotice {
+  slotId: string
+  date: string        // YYYY-MM-DD
+  time: string        // HH:MM
+  name: string
+  boxName: string
+  /** When the booking was made (ISO). */
+  bookedAt: string
+}
+
+/** Same id on the server (bell) and in the browser (system notification right after booking). */
+export const classNoticeId = (slotId: string, date: string) => `class-${slotId}-${date}`
+
+/** "hoy", "mañana" or "jueves 17". */
+export function classDayLabel(date: string, today: string): string {
+  const n = daysBetween(today, date)
+  if (n === 0) return 'hoy'
+  if (n === 1) return 'mañana'
+  return formatDateOnly(date, { weekday: 'long', day: 'numeric' })
+}
+
+export const classNoticeTitle = (c: { name: string; date: string; time: string }, today: string) =>
+  `Reserva lista: ${c.name} ${classDayLabel(c.date, today)} ${Number(c.time.slice(0, 2))}:${c.time.slice(3, 5)}`
+
+export function buildNotices({ today, myEvents, newBoxEvents, wods, replies = [], classes = [] }: NoticeInput): Notice[] {
   const out: Notice[] = []
 
   for (const r of replies) {
@@ -50,6 +76,20 @@ export function buildNotices({ today, myEvents, newBoxEvents, wods, replies = []
   }
 
   const tomorrow = addDaysISO(today, 1)
+
+  // Booked classes: today's and tomorrow's, plus any booked in the last 24 hours.
+  const dayAgo = Date.now() - 86_400_000
+  for (const c of classes) {
+    if (c.date < today) continue
+    const fresh = new Date(c.bookedAt).getTime() >= dayAgo
+    if (c.date > tomorrow && !fresh) continue
+    out.push({
+      id: classNoticeId(c.slotId, c.date), kind: 'log', date: c.date, href: '/classes',
+      title: classNoticeTitle(c, today),
+      body: `${c.boxName}. Si no puedes ir, cancela antes de que empiece para liberar el cupo.`,
+    })
+  }
+
   // One WOD per box and day.
   for (const w of wods.filter(w => w.date === tomorrow)) {
     out.push({

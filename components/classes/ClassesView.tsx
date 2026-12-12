@@ -1,5 +1,5 @@
 'use client'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Topbar } from '@/components/layout/Topbar'
 import { DayStrip, SectionHeader, type StripDay } from '@/components/ui/kit'
@@ -9,10 +9,13 @@ import { Modal, ModalActions } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Avatar, BoxTabs, Empty, MigrationNotice, selectCls } from '@/components/manage/ui'
-import { CalendarCheck, Check, Plus, Users, X, Warning, UserPlus } from '@/components/ui/icons'
+import { CalendarCheck, CalendarPlus, Check, DownloadSimple, Plus, Users, X, Warning, UserPlus } from '@/components/ui/icons'
 import { createClient } from '@/lib/supabase/client'
 import { useShell } from '@/lib/hooks/useShell'
-import { addDaysISO, daysBetween, formatDateOnly } from '@/lib/utils/dates'
+import { addDaysISO, daysBetween, formatDateOnly, todayISO } from '@/lib/utils/dates'
+import { classNoticeId, classNoticeTitle } from '@/lib/utils/notifications'
+import { readNoticePrefs } from '@/components/layout/NotificationBell'
+import { downloadIcs, googleCalendarUrl } from '@/components/classes/calendar-links'
 import { PLAN_STATE_META, classesLeft, planState } from '@/lib/utils/membership'
 import { WEEKDAYS, WEEKDAYS_SHORT, buildSessions, hasStarted, nowHM, weekdayOf, type Session } from '@/lib/utils/schedule'
 import { Segmented } from '@/components/ui/motion'
@@ -38,6 +41,46 @@ const STAFF_REASONS: Record<string, string> = {
   too_late: 'Esa clase ya empezó.',
 }
 
+// One visual state per class, with one clear action each.
+type ClassState = 'available' | 'booked' | 'attended' | 'waitlist' | 'full' | 'started' | 'cancelled'
+const STATE_META: Record<ClassState, { label: string; tone: string }> = {
+  available: { label: 'Disponible',      tone: 'text-t' },
+  booked:    { label: 'Reservada',       tone: 'text-gr' },
+  attended:  { label: 'Asististe',       tone: 'text-gr' },
+  waitlist:  { label: 'Lista de espera', tone: 'text-or' },
+  full:      { label: 'Llena',           tone: 'text-rd' },
+  started:   { label: 'Ya empezó',       tone: 'text-mu' },
+  cancelled: { label: 'Cancelada',       tone: 'text-rd' },
+}
+
+function classState(s: Session, mine: string | null, started: boolean): ClassState {
+  if (s.cancelled) return 'cancelled'
+  if (mine === 'attended') return 'attended'
+  if (mine === 'booked') return 'booked'
+  if (mine === 'waitlist') return 'waitlist'
+  if (started) return 'started'
+  if (s.booked >= s.capacity) return 'full'
+  return 'available'
+}
+
+const timeLabel = (t: string) => `${Number(t.slice(0, 2))}:${t.slice(3, 5)}`
+const dayLong = (d: string) => `${WEEKDAYS[weekdayOf(d)]} ${formatDateOnly(d, { day: 'numeric', month: 'long' })}`
+
+/** System notification through the service worker, when the person allowed it (Settings → Avisos). */
+async function systemNotice(id: string, title: string, body: string) {
+  try {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || !readNoticePrefs().system) return
+    const opts = { body, tag: id, icon: '/icons/icon-192.png', data: { href: '/classes' } }
+    const reg = await navigator.serviceWorker?.getRegistration()
+    if (reg) await reg.showNotification(title, opts)
+    else new Notification(title, opts)
+    // The bell pushes new notices too: mark this one so it doesn't show twice.
+    const key = 'apex.noticesPushed'
+    const list: string[] = JSON.parse(localStorage.getItem(key) ?? '[]')
+    if (!list.includes(id)) localStorage.setItem(key, JSON.stringify([...list, id].slice(-200)))
+  } catch { /* notifications are a nice-to-have */ }
+}
+
 export function ClassesView({ profile, me, boxes, box, staff, today, slots, overrides, bookings, people, membership, upcoming, issues, missing, askCheckin = false }: {
   profile: Profile; me: string; boxes: Box[]; box: Box | null; staff: boolean; today: string
   slots: ClassSlot[]; overrides: ClassOverride[]; bookings: ClassBooking[]; people: PersonLite[]; membership: Membership | null; upcoming: Membership | null; issues: CoachIssue[]; missing: boolean; askCheckin?: boolean
@@ -53,10 +96,27 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
   const [day, setDay] = useState(today)
   const [busy, setBusy] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
+  const [detail, setDetail] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState<Session | null>(null)
   const [cancelling, setCancelling] = useState<Session | null>(null)
-  // Classes that already started can't be booked or cancelled by the athlete.
-  const now = nowHM()
-  const started = (s: Session) => hasStarted(s, today, now)
+
+  // The clock moves on its own: a class that starts while the screen is open switches to
+  // "Ya empezó" instead of offering a booking the server would refuse (paused while a sheet is open).
+  const [clock, setClock] = useState(() => ({ today: todayISO(), now: nowHM() }))
+  const sheetOpen = !!(open || detail || confirming || cancelling)
+  useEffect(() => {
+    if (sheetOpen) return
+    const tick = () => setClock(c => {
+      const next = { today: todayISO(), now: nowHM() }
+      return next.today === c.today && next.now === c.now ? c : next
+    })
+    tick()
+    const id = window.setInterval(tick, 30_000)
+    return () => window.clearInterval(id)
+  }, [sheetOpen])
+  const now = clock.now
+  // Classes that already started can't be booked or cancelled by the athlete (same rule as book_class).
+  const started = (s: Session) => hasStarted(s, clock.today, now)
   const sessions = useMemo(() => buildSessions(slots, overrides, bookings, first, addDaysISO(today, 6), today, now), [slots, overrides, bookings, first, today, now])
   const iTeach = sessions.some(s => s.coachId === me)
   // "Mis clases": mine plus the ones nobody is assigned to. "Todas": every class of the box.
@@ -66,23 +126,63 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
   const state = planState(membership, today)
   const left = classesLeft(membership)
 
+  // Who is in each class: active members of the box only (bookings and names are readable by members).
+  const byId = useMemo(() => new Map(people.map(p => [p.id, p])), [people])
+  const attendeesOf = (s: Session) => {
+    const list = bookings.filter(b => b.slot_id === s.slotId && b.class_date === s.date && b.status !== 'cancelled' && byId.has(b.user_id))
+      .sort((a, b) => (a.created_at < b.created_at ? -1 : 1))
+    const toPerson = (b: ClassBooking) => byId.get(b.user_id) as PersonLite
+    return {
+      going: list.filter(b => b.status !== 'waitlist').map(toPerson),
+      waiting: list.filter(b => b.status === 'waitlist').map(toPerson),
+    }
+  }
+
   async function book(s: Session) {
+    // Re-check with a fresh clock: the screen may have been open a while.
+    if (hasStarted(s, todayISO(), nowHM())) {
+      fire(REASONS.too_late, 'error'); setClock({ today: todayISO(), now: nowHM() }); router.refresh(); return
+    }
     setBusy(s.key)
-    const { data, error } = await supabase.rpc('book_class', { p_slot: s.slotId, p_date: s.date })
-    setBusy(null)
-    if (error) { fire(friendlyError(error.message), 'error'); return }
-    if (data?.ok === false) { fire(REASONS[data.reason] ?? 'No se pudo reservar.', 'error'); return }
-    playSound('success')
-    fire(data?.status === 'waitlist' ? 'Clase llena: quedaste en lista de espera' : 'Reserva lista', data?.status === 'waitlist' ? 'info' : 'ok')
-    router.refresh()
+    try {
+      const { data, error } = await supabase.rpc('book_class', { p_slot: s.slotId, p_date: s.date })
+      if (error) { fire(friendlyError(error.message), 'error'); return }
+      if (data?.ok === false) { fire(REASONS[data.reason] ?? 'No se pudo reservar.', 'error'); router.refresh(); return }
+      playSound('success')
+      if (data?.status === 'waitlist') {
+        fire('La clase está llena: quedaste en lista de espera. Te avisamos si se libera un cupo.', 'info')
+      } else {
+        const title = classNoticeTitle(s, today)
+        fire(title, 'ok')
+        systemNotice(classNoticeId(s.slotId, s.date), title, `${box?.name ?? 'Tu box'}. Si no puedes ir, cancela antes de que empiece.`)
+      }
+      router.refresh()
+    } catch (err) {
+      fire(friendlyError((err as Error)?.message), 'error')
+    } finally {
+      setBusy(null)
+    }
   }
   async function cancel(s: Session) {
     setBusy(s.key)
-    const { data, error } = await supabase.rpc('cancel_booking', { p_slot: s.slotId, p_date: s.date })
-    setBusy(null)
-    if (error) { fire(friendlyError(error.message), 'error'); return }
-    if (data?.ok === false) { fire(REASONS[data.reason] ?? 'No se pudo cancelar la reserva.', 'error'); router.refresh(); return }
-    fire('Reserva cancelada', 'info'); router.refresh()
+    try {
+      const { data, error } = await supabase.rpc('cancel_booking', { p_slot: s.slotId, p_date: s.date })
+      if (error) { fire(friendlyError(error.message), 'error'); return }
+      if (data?.ok === false) { fire(REASONS[data.reason] ?? 'No se pudo cancelar la reserva.', 'error'); router.refresh(); return }
+      fire(myStatus(s) === 'waitlist' ? 'Saliste de la lista de espera' : 'Reserva cancelada', 'info'); router.refresh()
+    } catch (err) {
+      fire(friendlyError((err as Error)?.message), 'error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  /** The single action of a class for the athlete, or null when there is nothing to do. */
+  function actionOf(s: Session, st: ClassState, isStarted: boolean): { label: string; run: () => void; primary: boolean } | null {
+    if (st === 'available') return { label: 'Reservar', run: () => setConfirming(s), primary: true }
+    if (st === 'full') return { label: 'Unirme a la lista de espera', run: () => setConfirming(s), primary: true }
+    if ((st === 'booked' || st === 'waitlist') && !isStarted) return { label: st === 'waitlist' ? 'Salir de la lista de espera' : 'Cancelar reserva', run: () => setCancelling(s), primary: false }
+    return null
   }
 
   const shownToCoach = (s: Session) => scope === 'all' || s.coachId === me || !s.coachId
@@ -99,6 +199,7 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
   const list = sessions.filter(s => s.date === day && (!coachView || shownToCoach(s)))
   const activeSlots = slots.filter(s => s.is_active)
   const openSession = sessions.find(s => s.key === open) ?? null
+  const detailSession = sessions.find(s => s.key === detail) ?? null
 
   return (
     <>
@@ -151,49 +252,63 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
               {list.length === 0 && <li className="text-center text-mu text-sm py-10">{coachView && scope === 'mine' ? 'No tienes clases asignadas este día. Mira "Todas las clases".' : 'Sin clases este día.'}</li>}
               {list.map(s => {
                 const mine = myStatus(s)
-                const full = s.booked >= s.capacity
+                const isStarted = started(s)
+                const st = classState(s, mine, isStarted)
+                const meta = STATE_META[st]
                 const issue = issues.find(i => i.slot_id === s.slotId && i.class_date === s.date)
-                const [hh, mm] = s.time.split(':')
                 const coachName = nameOf(s.coachId)?.split(' ')[0] ?? 'Coach por confirmar'
-                const chip = s.cancelled ? 'Cancelada' : mine === 'attended' ? 'Asististe' : mine === 'waitlist' ? 'En espera' : mine ? 'Reservada' : full ? 'Llena' : started(s) ? 'Ya empezó' : null
+                const { going } = attendeesOf(s)
+                const action = coachView ? null : actionOf(s, st, isStarted)
+                // The whole card opens the class: who is going, the action and "Añadir al calendario".
+                const openCard = () => coachView ? setOpen(s.key) : setDetail(s.key)
                 return (
                   <li key={s.key} className={cn('grid grid-cols-[48px_minmax(0,1fr)] gap-3 items-start', s.cancelled && 'opacity-60')}>
-                    <span className="mt-3 h-7 rounded-full bg-p2 grid place-items-center text-xs tabular-nums">{Number(hh)}:{mm}</span>
-                    <div className="rounded-2xl bg-p p-4 flex items-center gap-3">
+                    <span className="mt-3 h-7 rounded-full bg-p2 grid place-items-center text-xs tabular-nums">{timeLabel(s.time)}</span>
+                    <div role="button" tabIndex={0} onClick={openCard} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCard() } }}
+                      aria-label={`${s.name} ${timeLabel(s.time)}, ${meta.label}`} data-track="class-card"
+                      className="tap-card rounded-2xl bg-p p-4 flex items-center gap-3 cursor-pointer text-left">
                       <div className="min-w-0 flex-1">
                         <div className="text-[17px] font-medium truncate">{s.name}</div>
                         <div className="text-sm text-mu truncate">{coachName} · {s.durationMin} min</div>
                         <div className="flex flex-wrap items-center gap-1.5 mt-2">
                           <span className="px-2 py-1 rounded-md bg-p2 text-xs tabular-nums">{s.booked}/{s.capacity}<span className="text-mu"> cupos</span></span>
-                          {chip && <span className={cn('px-2 py-1 rounded-md bg-p2 text-xs', mine && !s.cancelled && 'text-gr', mine === 'waitlist' && 'text-or')}>{chip}</span>}
-                          {coachView && s.waitlist > 0 && <span className="px-2 py-1 rounded-md bg-p2 text-xs">{s.waitlist} en espera</span>}
+                          <span className={cn('px-2 py-1 rounded-md bg-p2 text-xs font-semibold', meta.tone)}>{meta.label}</span>
+                          {s.waitlist > 0 && (coachView || st === 'full' || st === 'waitlist') && <span className="px-2 py-1 rounded-md bg-p2 text-xs">{s.waitlist} en espera</span>}
                           {s.cancelled && s.cancelReason && <span className="text-xs text-mu truncate">{s.cancelReason}</span>}
                         </div>
+                        {!s.cancelled && going.length > 0 && <AttendeeFaces people={going} />}
                         {issue && <div className="text-xs text-or mt-1.5">{issue.status === 'open' ? 'Avisaste que no puedes. Esperando reemplazo.' : 'Ya tiene reemplazo.'}</div>}
                       </div>
                       {s.cancelled ? null : coachView ? (
-                        <button type="button" onClick={() => setOpen(s.key)} aria-label={`Lista de ${s.name} ${s.time}`}
-                          className="size-11 rounded-full bg-p2 grid place-items-center flex-shrink-0 active:scale-90 transition-transform"><Users size={18} aria-hidden /></button>
-                      ) : mine ? (
-                        <button type="button" disabled={busy === s.key || started(s)} onClick={() => setCancelling(s)} aria-label="Cancelar reserva"
-                          className="size-11 rounded-full bg-p2 grid place-items-center flex-shrink-0 active:scale-90 transition-transform disabled:opacity-40"><X size={18} aria-hidden /></button>
-                      ) : started(s) ? null : (
-                        <button type="button" disabled={busy === s.key} onClick={() => book(s)} aria-label={full ? 'Anotarme en la lista de espera' : 'Reservar'}
-                          className="size-11 rounded-full bg-t text-bg grid place-items-center flex-shrink-0 active:scale-90 transition-transform disabled:opacity-40"><Plus size={18} weight="bold" aria-hidden /></button>
+                        <span aria-hidden className="size-11 rounded-full bg-p2 grid place-items-center flex-shrink-0"><Users size={18} /></span>
+                      ) : action && (
+                        <button type="button" disabled={busy === s.key}
+                          onClick={e => { e.stopPropagation(); action.run() }} aria-label={action.label}
+                          className={cn('size-11 rounded-full grid place-items-center flex-shrink-0 active:scale-90 transition-transform disabled:opacity-40',
+                            action.primary ? 'bg-t text-bg' : 'bg-p2')}>
+                          {action.primary ? <Plus size={18} weight="bold" aria-hidden /> : <X size={18} aria-hidden />}
+                        </button>
                       )}
                     </div>
                   </li>
                 )
               })}
             </ul>
-            {!coachView && <p className="text-xs text-mu text-center text-pretty">Toca la X de una reserva para cancelarla antes de que empiece la clase.</p>}
+            {!coachView && <p className="text-xs text-mu text-center text-pretty">Toca una clase para ver quiénes van y añadirla a tu calendario. Puedes cancelar hasta que empiece.</p>}
           </>
         )}
       </div>
 
-      <ConfirmDialog open={!!cancelling} onClose={() => setCancelling(null)} busy={!!busy} confirmLabel="Cancelar reserva"
-        title="¿Cancelar tu reserva?" body={cancelling ? `${WEEKDAYS[weekdayOf(cancelling.date)]} ${cancelling.time} · ${cancelling.name}. Si tu plan es por clases, la clase vuelve a tu plan.` : undefined}
-        onConfirm={async () => { if (cancelling) await cancel(cancelling); setCancelling(null) }} />
+      {detailSession && box && !coachView && (() => {
+        const mine = myStatus(detailSession)
+        const isStarted = started(detailSession)
+        const st = classState(detailSession, mine, isStarted)
+        return (
+          <ClassSheet key={detailSession.key} s={detailSession} box={box} state={st} busy={busy === detailSession.key}
+            coachName={nameOf(detailSession.coachId)} attendees={attendeesOf(detailSession)} me={me}
+            action={actionOf(detailSession, st, isStarted)} onClose={() => setDetail(null)} />
+        )
+      })()}
 
       {openSession && box && (
         <RosterSheet key={openSession.key} box={box} me={me} s={openSession} people={people} started={started(openSession)}
@@ -201,7 +316,92 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
           issue={issues.find(i => i.slot_id === openSession.slotId && i.class_date === openSession.date) ?? null}
           onClose={() => setOpen(null)} />
       )}
+      <ConfirmDialog open={!!confirming} onClose={() => setConfirming(null)} busy={!!busy} confirmLabel="Aceptar"
+        title="¿Estás seguro que deseas reservar esta clase?"
+        body={confirming ? `${confirming.name} · ${dayLong(confirming.date)} · ${timeLabel(confirming.time)}.${confirming.booked >= confirming.capacity ? ' La clase está llena: quedarás en lista de espera.' : ''}` : undefined}
+        onConfirm={async () => { const s = confirming; setConfirming(null); if (s) await book(s) }} />
+
+      <ConfirmDialog open={!!cancelling} onClose={() => setCancelling(null)} busy={!!busy} confirmLabel={cancelling && myStatus(cancelling) === 'waitlist' ? 'Salir de la lista' : 'Cancelar reserva'}
+        title={cancelling && myStatus(cancelling) === 'waitlist' ? '¿Salir de la lista de espera?' : '¿Cancelar tu reserva?'}
+        body={cancelling ? `${dayLong(cancelling.date)} ${timeLabel(cancelling.time)} · ${cancelling.name}. Si tu plan es por clases, la clase vuelve a tu plan.` : undefined}
+        onConfirm={async () => { const s = cancelling; setCancelling(null); if (s) await cancel(s) }} />
     </>
+  )
+}
+
+/** Up to four faces and "y N más". */
+function AttendeeFaces({ people }: { people: PersonLite[] }) {
+  const shown = people.slice(0, 4)
+  const first = shown.map(p => p.name.split(' ')[0]).slice(0, 2).join(', ')
+  return (
+    <div className="flex items-center gap-2 mt-2.5 min-w-0">
+      <div className="flex -space-x-2 flex-shrink-0">
+        {shown.map(p => <span key={p.id} className="rounded-full ring-2 ring-p"><Avatar name={p.name} src={p.avatar} size={24} /></span>)}
+      </div>
+      <span className="text-xs text-mu truncate">{first}{people.length > 2 ? ` y ${people.length - 2} más` : ''}</span>
+    </div>
+  )
+}
+
+/** Athlete: one class in detail. Who is going, the one action, and "Añadir al calendario" once booked. */
+function ClassSheet({ s, box, state, busy, coachName, attendees, me, action, onClose }: {
+  s: Session; box: Box; state: ClassState; busy: boolean; coachName: string | null; me: string
+  attendees: { going: PersonLite[]; waiting: PersonLite[] }
+  action: { label: string; run: () => void; primary: boolean } | null
+  onClose: () => void
+}) {
+  const meta = STATE_META[state]
+  const cal = { name: s.name, date: s.date, time: s.time, durationMin: s.durationMin, boxName: box.name, coachName }
+  const row = (p: PersonLite) => (
+    <li key={p.id} className="flex items-center gap-3 px-3 min-h-[52px]">
+      <Avatar name={p.name} src={p.avatar} size={32} />
+      <span className="text-[15px] flex-1 truncate">{p.name}{p.id === me ? ' (tú)' : ''}</span>
+    </li>
+  )
+  return (
+    <Modal open onClose={onClose} eyebrow={dayLong(s.date)} title={`${timeLabel(s.time)} · ${s.name}`}
+      subtitle={`${coachName ?? 'Coach por confirmar'} · ${s.durationMin} min · ${s.booked} de ${s.capacity} cupos`}>
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center gap-2">
+          <span className={cn('px-2.5 py-1 rounded-md bg-p2 text-sm font-semibold', meta.tone)}>{meta.label}</span>
+          {s.cancelled && s.cancelReason && <span className="text-sm text-mu truncate">{s.cancelReason}</span>}
+        </div>
+
+        {action && (
+          <button type="button" disabled={busy} onClick={action.run}
+            className={cn('h-12 rounded-full font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.97] transition-transform disabled:opacity-50',
+              action.primary ? 'bg-t text-bg' : 'bg-rd/15 text-rd')}>
+            {action.primary ? <Plus size={16} weight="bold" /> : <X size={16} weight="bold" />}{busy ? 'Un momento…' : action.label}
+          </button>
+        )}
+
+        {state === 'booked' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <a href={googleCalendarUrl(cal)} target="_blank" rel="noopener noreferrer" data-track="class-gcal"
+              className="h-11 rounded-full bg-p2 text-sm font-semibold flex items-center justify-center gap-2 active:scale-[0.97] transition-transform">
+              <CalendarPlus size={18} aria-hidden /> Añadir a Google Calendar
+            </a>
+            <button type="button" onClick={() => downloadIcs(cal)} data-track="class-ics"
+              className="h-11 rounded-full bg-p2 text-sm font-semibold flex items-center justify-center gap-2 active:scale-[0.97] transition-transform">
+              <DownloadSimple size={18} aria-hidden /> Calendario del iPhone (.ics)
+            </button>
+          </div>
+        )}
+
+        <div>
+          <div className="text-xs font-semibold text-mu mb-2">{attendees.going.length ? `Van ${attendees.going.length}` : 'Quiénes van'}</div>
+          {attendees.going.length === 0
+            ? <p className="text-sm text-mu">Nadie se ha inscrito todavía.</p>
+            : <ul className="rounded-2xl bg-p2 overflow-hidden divide-y divide-[var(--ln)]">{attendees.going.map(row)}</ul>}
+        </div>
+        {attendees.waiting.length > 0 && (
+          <div>
+            <div className="text-xs font-semibold text-mu mb-2">En lista de espera ({attendees.waiting.length})</div>
+            <ul className="rounded-2xl bg-p2 overflow-hidden divide-y divide-[var(--ln)]">{attendees.waiting.map(row)}</ul>
+          </div>
+        )}
+      </div>
+    </Modal>
   )
 }
 

@@ -2,7 +2,6 @@ import { createClient } from '@/lib/supabase/server'
 import { getUser, getProfile } from '@/lib/supabase/session'
 import { redirect } from 'next/navigation'
 import { todayISO } from '@/lib/utils/dates'
-import { rankResults } from '@/lib/utils/wod-ranking'
 import { WodHistoryView, type HistoryEntry } from '@/components/wod/WodHistoryView'
 import { guideFor, type MuscleGroup } from '@/lib/utils/movement-guide'
 import type { Profile } from '@/lib/types/database'
@@ -37,12 +36,13 @@ export default async function WodHistoryPage() {
     : { data: [] as any[] }
   const wods = (rawWods ?? []) as any[]
 
-  // All results for those WODs, only the fields needed to compute each place.
+  // Only the athlete's own results.
   const { data: rawResults } = wods.length > 0
     ? await supabase
         .from('wod_results')
-        .select('daily_wod_id, user_id, result_type, result_value, rx_level, recorded_at')
+        .select('daily_wod_id, user_id, result_value, rx_level')
         .in('daily_wod_id', wods.map(w => w.id))
+        .eq('user_id', user.id)
     : { data: [] as any[] }
 
   const byWod = new Map<string, any[]>()
@@ -53,9 +53,7 @@ export default async function WodHistoryPage() {
   }
 
   const entries: HistoryEntry[] = wods.map(w => {
-    const ranked = rankResults(byWod.get(w.id) ?? [])
-    const idx = ranked.findIndex(r => r.user_id === user.id)
-    const mine = idx >= 0 ? ranked[idx] : null
+    const mine = (byWod.get(w.id) ?? [])[0] ?? null
     const names: string[] = (Array.isArray(w.movements) ? w.movements : []).map((m: any) => String(m?.name ?? '')).filter(Boolean)
     const muscles: MuscleGroup[] = []
     for (const n of names) for (const g of guideFor(n).muscles) if (!muscles.includes(g)) muscles.push(g)
@@ -70,8 +68,7 @@ export default async function WodHistoryPage() {
       durationMins: w.duration_mins,
       boxName: w.boxes?.name ?? null,
       movementCount: Array.isArray(w.movements) ? w.movements.length : 0,
-      athletes: ranked.length,
-      result: mine ? { value: mine.result_value, level: mine.rx_level, place: idx + 1 } : null,
+      result: mine ? { value: mine.result_value, level: mine.rx_level } : null,
       isToday: w.scheduled_for === today,
     }
   })

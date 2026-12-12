@@ -22,8 +22,7 @@ export interface HistoryEntry {
   movementCount: number
   movements: string[]
   muscles: MuscleGroup[]
-  athletes: number
-  result: { value: string; level: string; place: number } | null
+  result: { value: string; level: string } | null
   isToday: boolean
 }
 
@@ -33,7 +32,6 @@ export function WodHistoryView({ profile, entries, hasBox }: { profile: Profile;
   const [filter, setFilter] = useState<Filter>('all')
 
   const done = entries.filter(e => e.result)
-  const podiums = done.filter(e => e.result && e.result.place <= 3).length
   const attendance = entries.length ? Math.round((done.length / entries.length) * 100) : 0
 
   const shown = useMemo(() => entries.filter(e =>
@@ -52,7 +50,7 @@ export function WodHistoryView({ profile, entries, hasBox }: { profile: Profile;
 
   return (
     <>
-      <Topbar title="Historial" profile={profile} />
+      <Topbar title="Historial de WODs" profile={profile} />
       <div className="p-4 lg:p-6 flex flex-col gap-4 max-w-2xl w-full">
         {!hasBox || entries.length === 0 ? (
           <div className="rounded-2xl bg-p text-center py-14 px-5 flex flex-col items-center gap-3">
@@ -72,11 +70,10 @@ export function WodHistoryView({ profile, entries, hasBox }: { profile: Profile;
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-3 gap-3 rounded-2xl bg-p p-4">
+            <div className="grid grid-cols-2 gap-3 rounded-2xl bg-p p-4">
               <BigStat label="Hechos" value={done.length} unit={`de ${entries.length}`} />
               <BigStat label="Asistencia" value={attendance} unit="%" />
-              <BigStat label="Podios" value={podiums} unit="top 3" />
-            </div>
+                          </div>
 
             <Segmented id="wod-history-filter" value={filter} onChange={setFilter}
               options={[['all', 'Todos'], ['done', 'Hechos'], ['missed', 'Pendientes']] as const} />
@@ -112,7 +109,7 @@ function Row({ e }: { e: HistoryEntry }) {
     <li>
       <Link href={href.endsWith('?') ? '/wod' : href} className="tap-card flex items-start gap-3 p-4 rounded-2xl bg-p">
         <div className="min-w-0 flex-1">
-          <div className="text-sm text-mu capitalize">{e.isToday ? 'Hoy' : day}{e.result ? ` · #${e.result.place} · ${e.result.value}` : ''}</div>
+          <div className="text-sm text-mu capitalize">{e.isToday ? 'Hoy' : day}{e.result ? ` · ${e.result.value}` : ''}</div>
           <div className="text-[17px] font-medium truncate mt-0.5">{e.title}</div>
           {line && <div className="text-sm text-mu truncate mt-0.5">{line}</div>}
           <div className="flex flex-wrap gap-1.5 mt-2.5">

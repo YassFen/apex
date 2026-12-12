@@ -24,6 +24,8 @@ import { GenerateWodSheet } from '@/components/home/GenerateWodSheet'
 import { ActivityHeatmap } from '@/components/home/ActivityHeatmap'
 import { LogSheet, type LogTab } from '@/components/training/LogSheet'
 import { TipsCards } from '@/components/wellness/TipsCards'
+import { PlanWidget } from '@/components/store/PlanWidget'
+import type { HomePlan } from '@/components/store/data'
 import { computeTips } from '@/lib/utils/tips'
 import type { PrEntry } from '@/lib/utils/load-history'
 import { createClient } from '@/lib/supabase/client'
@@ -47,11 +49,12 @@ export type TodayWod = { title: string; type: string; durationMins: number | nul
 export type TipsData = { feedback: { effort: number; pain: string; date: string }[]; recentLifts: { name: string; valueLb: number; date: string }[]; prs: PrEntry[] }
 export type GoalProgress = { id: string; movement: string; target: number; unit: string; period: string; done: number }
 
-type WidgetId = 'hero' | 'today' | 'nextEvent' | 'goals' | 'week' | 'highlights' | 'strength' | 'heatmap' | 'records' | 'stats' | 'links' | 'challenges' | 'tips'
+type WidgetId = 'hero' | 'today' | 'plan' | 'nextEvent' | 'goals' | 'week' | 'highlights' | 'strength' | 'heatmap' | 'records' | 'stats' | 'links' | 'challenges' | 'tips'
 
 const WIDGETS: Record<WidgetId, { label: string; desc: string }> = {
   hero:       { label: 'Tu estado',            desc: 'Recuperación muscular, semana y preparación' },
   today:      { label: 'WOD de hoy',           desc: 'El WOD de tu box con su horario' },
+  plan:       { label: 'Tu plan',              desc: 'Clases que te quedan, vencimiento y tienda' },
   nextEvent:  { label: 'Próxima competencia',  desc: 'Cuenta regresiva y preparación' },
   challenges: { label: 'Retos',                desc: 'Retos del box en los que participas' },
   goals:      { label: 'Metas',                desc: 'Progreso de tus metas' },
@@ -64,7 +67,7 @@ const WIDGETS: Record<WidgetId, { label: string; desc: string }> = {
   tips:       { label: 'Consejos',             desc: 'Sugerencias según cómo vienes entrenando' },
   links:      { label: 'Accesos rápidos',      desc: 'Historial, competencias, ejercicios, calculadora' },
 }
-const ORDER: WidgetId[] = ['hero', 'today', 'nextEvent', 'challenges', 'goals', 'week', 'highlights', 'strength', 'heatmap', 'records', 'stats', 'links', 'tips']
+const ORDER: WidgetId[] = ['hero', 'today', 'plan', 'nextEvent', 'challenges', 'goals', 'week', 'highlights', 'strength', 'heatmap', 'records', 'stats', 'links', 'tips']
 
 const DEFAULT_KPI = ['Deadlift', 'Back Squat', 'Snatch', 'Clean & Jerk']
 const KPI_STORAGE_KEY = 'apex.dashboard.kpis'
@@ -91,12 +94,14 @@ function computeStreakDays(days: Set<string>): number {
   return streak
 }
 
-export function AthleteDashboard({ profile, prs, movements = [], today = null, hasBox = false, resultDates = [], nextEvent = null, hits = [], goals = [], logDates = [], goalsMissing = false, challenges = null, banners = null, tipsData }: {
+export function AthleteDashboard({ profile, prs, movements = [], today = null, hasBox = false, resultDates = [], nextEvent = null, hits = [], goals = [], logDates = [], goalsMissing = false, challenges = null, banners = null, tipsData, myPlan }: {
   profile: Profile; prs: PR[]; movements?: Movement[]; today?: TodayWod | null; hasBox?: boolean; resultDates?: string[]
   nextEvent?: NextEvent | null; hits?: Hit[]; goals?: GoalProgress[]; logDates?: string[]; goalsMissing?: boolean
   challenges?: ChallengeSummary[] | null
   banners?: React.ReactNode
   tipsData?: TipsData
+  /** "Tu plan" widget. Undefined hides it (no box, or plans not available). */
+  myPlan?: HomePlan | null
 }) {
   const router = useRouter()
   const { fire } = useToast()
@@ -209,6 +214,8 @@ export function AthleteDashboard({ profile, prs, movements = [], today = null, h
             <CaretRight size={18} className="text-fa" aria-hidden />
           </Link>
         )
+      case 'plan':
+        return <PlanWidget plan={myPlan} />
       case 'nextEvent':
         return <NextEventCard event={nextEvent} />
       case 'challenges':

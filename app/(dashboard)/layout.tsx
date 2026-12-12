@@ -81,7 +81,7 @@ async function loadNotices(supabase: any, userId: string, boxes: Box[]): Promise
     .select('id, box_id, scheduled_for, title')
     .in('box_id', boxIds).eq('is_live', true).gte('scheduled_for', today).lte('scheduled_for', tomorrow)
 
-  const [wodsRes, daysRes, goingRes, boxEvRes, repliesRes] = await Promise.all([
+  const [wodsRes, daysRes, goingRes, boxEvRes, repliesRes, bookedRes] = await Promise.all([
     boxIds.length ? wodSelect() : Promise.resolve({ data: [], error: null }),
     boxIds.length ? supabase.rpc('box_wod_days', { p_from: tomorrow, p_to: tomorrow }) : Promise.resolve({ data: [], error: null }),
     supabase.from('event_participants').select('events(id, name, starts_on)').eq('user_id', userId),
@@ -90,14 +90,27 @@ async function loadNotices(supabase: any, userId: string, boxes: Box[]): Promise
           .neq('created_by', userId).gte('created_at', new Date(Date.now() - 5 * 86_400_000).toISOString())
       : Promise.resolve({ data: [], error: null }),
     supabase.from('support_tickets').select('id, replied_at').eq('user_id', userId).in('status', ['answered', 'closed']).not('reply', 'is', null).eq('seen_reply', false),
+    // Classes booked from today on, for "Reserva lista" (010; tolerated when missing).
+    boxIds.length
+      ? supabase.from('class_bookings').select('slot_id, box_id, class_date, created_at').eq('user_id', userId).eq('status', 'booked')
+          .gte('class_date', today).lte('class_date', addDaysISO(today, 30)).limit(30)
+      : Promise.resolve({ data: [], error: null }),
   ])
 
   const wods = (wodsRes.data ?? []) as any[]
+  const booked = (bookedRes.error ? [] : bookedRes.data ?? []) as any[]
+  const slotIds = [...new Set(booked.map(b => b.slot_id as string))]
 
   const ids = wods.map(w => w.id)
-  const { data: mine } = ids.length
-    ? await supabase.from('wod_results').select('daily_wod_id').eq('user_id', userId).in('daily_wod_id', ids)
-    : { data: [] }
+  const [{ data: mine }, { data: slotRows }] = await Promise.all([
+    ids.length
+      ? supabase.from('wod_results').select('daily_wod_id').eq('user_id', userId).in('daily_wod_id', ids)
+      : Promise.resolve({ data: [] }),
+    slotIds.length
+      ? supabase.from('class_slots').select('id, name, start_time').in('id', slotIds)
+      : Promise.resolve({ data: [] }),
+  ])
+  const slotById = new Map(((slotRows ?? []) as any[]).map(s => [s.id as string, s]))
   const logged = new Set(((mine ?? []) as any[]).map(r => r.daily_wod_id))
 
   const visibleKeys = new Set(wods.map(w => `${w.box_id}|${w.scheduled_for}`))
@@ -107,6 +120,10 @@ async function loadNotices(supabase: any, userId: string, boxes: Box[]): Promise
 
   return buildNotices({
     today,
+    classes: booked.filter(b => slotById.has(b.slot_id)).map(b => {
+      const s = slotById.get(b.slot_id)
+      return { slotId: b.slot_id, date: b.class_date, time: String(s.start_time).slice(0, 5), name: s.name, boxName: boxName(b.box_id), bookedAt: String(b.created_at ?? '') }
+    }),
     replies: ((repliesRes.error ? [] : repliesRes.data ?? []) as any[]).map(r => ({ id: r.id, date: String(r.replied_at ?? today).slice(0, 10), at: String(r.replied_at ?? '') })),
     myEvents: ((goingRes.error ? [] : goingRes.data ?? []) as any[])
       .map(p => p.events).filter(Boolean)

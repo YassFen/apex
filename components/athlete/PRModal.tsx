@@ -89,7 +89,8 @@ export function PRModal({ profile, onClose, onSaved, editingPr }: Props) {
   const [error, setError]         = useState('')
 
   useEffect(() => {
-    supabase.from('movements').select('*').order('category').order('name').then(({ data }) => {
+    supabase.from('movements').select('*').order('category').order('name').then(({ data, error: movErr }) => {
+      if (movErr) setError('No pudimos cargar los ejercicios. Revisa tu conexión y vuelve a abrir el registro.')
       setMovements(data ?? [])
       if (data?.length && !movId) {
         // Most logs are lifts; start there instead of the alphabetically-first benchmark.
@@ -98,6 +99,8 @@ export function PRModal({ profile, onClose, onSaved, editingPr }: Props) {
         applyDefaultMetric(first.category as MovementCategory)
       }
     })
+    // Runs once when the sheet opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   function applyDefaultMetric(cat: MovementCategory) {
@@ -125,7 +128,8 @@ export function PRModal({ profile, onClose, onSaved, editingPr }: Props) {
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault()
-    if (!movId) return
+    if (saving || saved) return
+    if (!movId) { setError('Elige un ejercicio.'); return }
     setError('')
     setSaving(true)
 
@@ -142,13 +146,14 @@ export function PRModal({ profile, onClose, onSaved, editingPr }: Props) {
     } catch {
       try { const { data: { session } } = await supabase.auth.getSession(); userId = session?.user?.id ?? null } catch { /* no session */ }
     }
-    if (!userId) { setSaving(false); return }
+    if (!userId) { setSaving(false); setError('Tu sesión expiró. Vuelve a iniciar sesión para guardar el registro.'); return }
     const user = { id: userId }
 
     let valueLb = 0
     if (isWeight) {
-      const num = Number(weight.replace(',', '.'))
-      if (!num || num <= 0) { setError('Ingresa un peso válido'); setSaving(false); return }
+      // Accepts "71", "71,5" and "71.5".
+      const num = Number(weight.trim().replace(',', '.'))
+      if (!Number.isFinite(num) || num <= 0) { setError('Ingresa un peso válido, por ejemplo 71 o 71,5.'); setSaving(false); return }
       valueLb = parseWeightToLb(num, unit)
     } else if (isReps) {
       const num = parseInt(reps)
@@ -204,13 +209,23 @@ export function PRModal({ profile, onClose, onSaved, editingPr }: Props) {
 
     if (prevErr && !demo && isNetworkError(prevErr)) { queueIt(); return }
 
-    const { error: dbErr } = isEditing
-      ? await supabase.from('pr_records').update(payload).eq('id', editingPr.id).eq('user_id', user.id)
-      : await supabase.from('pr_records').insert({ ...payload, is_pr: false })
+    // Ask the database to return the row: success is shown only once the record really exists.
+    let dbErr: { message: string } | null = null
+    let written = false
+    try {
+      const res = isEditing
+        ? await supabase.from('pr_records').update(payload).eq('id', editingPr.id).eq('user_id', user.id).select('id')
+        : await supabase.from('pr_records').insert({ ...payload, is_pr: false }).select('id')
+      dbErr = res.error
+      written = Array.isArray(res.data) ? res.data.length > 0 : !!res.data
+    } catch (err) {
+      dbErr = { message: (err as Error)?.message ?? '' }
+    }
 
     if (dbErr && !demo && isNetworkError(dbErr)) { queueIt(); return }
     setSaving(false)
-    if (dbErr) { setError(friendlyError(dbErr.message)); return }
+    if (dbErr) { setError(`No se guardó el registro. ${friendlyError(dbErr.message)}`); return }
+    if (!written) { setError('No se guardó el registro. Inténtalo de nuevo; si sigue pasando, cierra sesión y vuelve a entrar.'); return }
 
     // Did we beat it? (Editing compares against itself, so it's just "saved".)
     const prev: number | null = isEditing ? null : (prevBest as any)?.value_lb ?? null

@@ -16,9 +16,9 @@ import { cn } from '@/lib/utils/cn'
 
 export type TicketKind = 'bug' | 'idea' | 'question' | 'account'
 export const TICKET_KINDS: { k: TicketKind; label: string; hint: string; Icon: typeof Bug }[] = [
-  { k: 'bug', label: 'Algo falla', hint: '¿Qué estabas haciendo y qué pasó?', Icon: Bug },
-  { k: 'idea', label: 'Una idea', hint: '¿Qué te gustaría que la app hiciera?', Icon: Lightbulb },
-  { k: 'question', label: 'Una duda', hint: '¿Qué quieres saber?', Icon: Question },
+  { k: 'bug', label: 'Error', hint: '¿Qué estabas haciendo y qué pasó?', Icon: Bug },
+  { k: 'idea', label: 'Idea', hint: '¿Qué te gustaría que la app hiciera?', Icon: Lightbulb },
+  { k: 'question', label: 'Pregunta', hint: '¿Qué quieres saber?', Icon: Question },
   { k: 'account', label: 'Mi cuenta', hint: 'Acceso, correo, box, plan…', Icon: UserCircle },
 ]
 
@@ -51,12 +51,12 @@ export function SupportSheet({ open, onClose, userId, boxId, initialKind = 'bug'
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="Escríbenos" subtitle="Lo lee el equipo de APEX. Te respondemos dentro de la app.">
+    <Modal open={open} onClose={onClose} title="Reportar un problema" subtitle="Lo lee el equipo de APEX. Te respondemos dentro de la app.">
       <form onSubmit={send} className="flex flex-col gap-4">
-        <div className="grid grid-cols-2 gap-2">
-          {TICKET_KINDS.map(t => (
+        <div className="grid grid-cols-3 gap-2">
+          {TICKET_KINDS.filter(t => t.k !== 'account').map(t => (
             <button key={t.k} type="button" onClick={() => setKind(t.k)} aria-pressed={kind === t.k}
-              className={cn('h-14 px-3 rounded-2xl flex items-center gap-2.5 text-left text-sm font-semibold ring-1 ring-inset transition-colors',
+              className={cn('h-14 px-2 rounded-2xl flex items-center justify-center gap-2 text-sm font-semibold ring-1 ring-inset transition-colors',
                 kind === t.k ? 'bg-ac/15 ring-ac/60 text-t' : 'bg-p2 ring-transparent text-mu')}>
               <t.Icon size={20} weight={kind === t.k ? 'fill' : 'regular'} className={kind === t.k ? 'text-ac' : ''} aria-hidden /> {t.label}
             </button>

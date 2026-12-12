@@ -3,13 +3,13 @@ import { playSound } from '@/lib/utils/sound'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'motion/react'
-import { Minus, Plus, Sparkles, Flame } from '@/components/ui/icons'
+import { Minus, Plus, Sparkles } from '@/components/ui/icons'
 import { Topbar } from '@/components/layout/Topbar'
 import { Card } from '@/components/ui/Card'
 import { AnimatedNumber, Segmented, SPRING } from '@/components/ui/motion'
 import { cn } from '@/lib/utils/cn'
 import {
-  BARS, brzycki1RM, epley1RM, fromUnit, platesPerSide, roundToStep, toUnit, warmupRamp,
+  BARS, brzycki1RM, epley1RM, fromUnit, platesForSide, roundToStep, toUnit,
 } from '@/lib/utils/rm-calculator'
 import type { Profile, Unit } from '@/lib/types/database'
 
@@ -22,13 +22,22 @@ export interface CalcLift {
   exact: boolean
 }
 
-const PCT_QUICK = [50, 60, 65, 70, 75, 80, 85, 90, 95, 100]
+const PCT_QUICK = [40, 50, 60, 65, 70, 75, 80, 85, 90, 95, 100]
 const TABLE_PCTS = [100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40]
-const ROUND_STEPS = [1, 2.5, 5]
+/** Smallest plate the box has ("discos chicos disponibles"). Rounding goes by this plate, per side. */
+const SMALL_OPTS: { v: number; u: Unit; label: string }[] = [
+  { v: 1, u: 'lb', label: '1 lb' },
+  { v: 2.5, u: 'lb', label: '2,5 lb' },
+  { v: 1, u: 'kg', label: '1 kg' },
+  { v: 2.5, u: 'kg', label: '2,5 kg' },
+  { v: 5, u: 'kg', label: 'Salto directo a 5 kg' },
+]
 const STORE_KEY = 'apex.calc'
 
 const r2 = (v: number) => Math.round(v * 100) / 100
 const fmt = (v: number) => String(r2(v)).replace('.', ',')
+const smallInUnit = (o: { v: number; u: Unit }, unit: Unit) =>
+  o.u === unit ? o.v : r2(unit === 'kg' ? o.v * 0.453592 : o.v / 0.453592)
 const stepFor = (unit: Unit) => (unit === 'kg' ? 2.5 : 5)
 const collarFor = (unit: Unit) => (unit === 'kg' ? 2.5 : 5)
 
@@ -64,8 +73,8 @@ export function RMCalcView({ profile, lifts }: { profile: Profile; lifts: CalcLi
   const [pct, setPct]         = useState(75)
   const [barIdx, setBarIdx]   = useState(0)
   const [collars, setCollars] = useState(false)
-  const [round, setRound]     = useState(profile.preferred_unit === 'lb' ? 5 : 2.5)
-  const [tab, setTab]         = useState<'table' | 'warmup'>('table')
+  const [smallIdx, setSmallIdx] = useState(profile.preferred_unit === 'lb' ? 1 : 3)
+  const [collarText, setCollarText] = useState(String(collarFor(profile.preferred_unit === 'lb' ? 'lb' : 'kg')))
   const [ready, setReady]     = useState(false)
 
   const lbRef = useRef(0)
@@ -102,7 +111,11 @@ export function RMCalcView({ profile, lifts }: { profile: Profile; lifts: CalcLi
   }, [ready, liftId, pct, reps, entryLb])
 
   const bar = BARS[unit][barIdx]?.weight ?? BARS[unit][0].weight
-  const collarTotal = collars ? collarFor(unit) * 2 : 0
+  const collarSide = collars ? Math.max(0, Number(collarText.replace(',', '.')) || 0) : 0
+  const base = bar + collarSide * 2
+  const minPlate = smallInUnit(SMALL_OPTS[smallIdx], unit)
+  /** Plates to load per side for a lifted total, rounded to the smallest plate. */
+  const sideFor = (w: number) => (w - base <= 0 ? 0 : roundToStep((w - base) / 2, minPlate))
   const stepU = stepFor(unit)
 
   const entryU = toUnit(entryLb, unit)
@@ -112,11 +125,9 @@ export function RMCalcView({ profile, lifts }: { profile: Profile; lifts: CalcLi
   const oneRMlb = fromUnit(oneRMu, unit)
   const has = oneRMu > 0
 
-  const target = has ? roundToStep(oneRMu * pct / 100, round) : 0
-  const loadable = target >= bar + collarTotal
-  const { plates, leftover } = loadable ? platesPerSide(target, bar + collarTotal, unit) : { plates: [], leftover: 0 }
-  const repsAtPct = pct > 100 ? 0 : Math.min(30, Math.max(1, Math.floor(30 * (100 / pct - 1))))
-  const ramp = has ? warmupRamp(target, bar + collarTotal, round) : []
+  const side = has ? sideFor(oneRMu * pct / 100) : 0
+  const target = has ? base + side * 2 : 0
+  const { plates, leftover } = platesForSide(side, unit, minPlate)
 
   // The bar "sounds" when plates go on or come off (not on the first render).
   const plateKey = plates.join('-')
@@ -137,7 +148,8 @@ export function RMCalcView({ profile, lifts }: { profile: Profile; lifts: CalcLi
   function changeUnit(next: Unit) {
     if (next === unit) return
     unitRef.current = next
-    setUnit(next); setBarIdx(0); setRound(next === 'lb' ? 5 : 2.5)
+    setUnit(next); setBarIdx(0); setSmallIdx(next === 'lb' ? 1 : 3)
+    setCollarText(String(collarFor(next)))
     setEntryText(entryLb > 0 ? fmt(toUnit(entryLb, next)) : '')
   }
 
@@ -271,28 +283,30 @@ export function RMCalcView({ profile, lifts }: { profile: Profile; lifts: CalcLi
 
             <div className="grid grid-cols-2 gap-2.5 mt-3">
               <div className="p-4 rounded-[20px] bg-p2 min-w-0">
-                <div className="text-xs font-semibold text-mu mb-1.5">Carga la barra con</div>
+                <div className="text-xs font-semibold text-mu mb-1.5">Carga por lado</div>
                 <div className="font-display text-5xl font-bold leading-none tracking-tight tabular-nums">
-                  {has ? fmt(target) : '—'}<span className="text-base text-mu font-bold ml-1">{unit}</span>
+                  {has ? fmt(side) : '—'}<span className="text-base text-mu font-bold ml-1">{unit}</span>
                 </div>
+                <div className="text-[11px] text-mu mt-1">sin la barra</div>
               </div>
               <div className="p-4 rounded-[20px] bg-p2 min-w-0">
-                <div className="text-xs font-semibold text-mu mb-1.5">Reps posibles</div>
-                <div className="font-display text-5xl font-bold leading-none tracking-tight tabular-nums">
-                  {has && repsAtPct > 0 ? <>~{repsAtPct}</> : '—'}
+                <div className="text-xs font-semibold text-mu mb-1.5">Total</div>
+                <div className="font-display text-3xl font-bold leading-none tracking-tight tabular-nums text-mu">
+                  {has ? fmt(target) : '—'}<span className="text-sm font-bold ml-1">{unit}</span>
                 </div>
-                <div className="text-[11px] text-mu mt-1">{repsAtPct > 0 ? 'al fallo, aprox.' : 'sobre tu 1RM'}</div>
+                <div className="text-[11px] text-fa mt-1">con barra{collarSide > 0 ? ' y seguros' : ''}</div>
               </div>
             </div>
+            <p className="text-[11px] text-fa mt-2">Por lado = (total − barra − seguros) ÷ 2</p>
 
-            <div className="flex items-center gap-2 mt-3">
-              <span className="text-xs text-mu flex-1">Redondear a</span>
-              <div role="group" aria-label="Redondeo de la carga" className="flex gap-1">
-                {ROUND_STEPS.map(s => (
-                  <button key={s} type="button" onClick={() => setRound(s)} aria-pressed={round === s}
-                    className={cn('min-h-[44px] min-w-[60px] px-3 rounded-full text-xs font-bold tabular-nums',
-                      round === s ? 'bg-ac text-onac' : 'bg-p2 text-mu hover:text-t')}>
-                    {fmt(s)} {unit}
+            <div className="mt-3">
+              <span className="block text-xs text-mu mb-1.5">Discos chicos disponibles en tu box</span>
+              <div role="group" aria-label="Disco más chico disponible" className="flex flex-wrap gap-1.5">
+                {SMALL_OPTS.map((o, k) => (
+                  <button key={o.label} type="button" onClick={() => setSmallIdx(k)} aria-pressed={smallIdx === k}
+                    className={cn('min-h-[44px] px-3 rounded-full text-xs font-bold tabular-nums',
+                      smallIdx === k ? 'bg-ac text-onac' : 'bg-p2 text-mu hover:text-t')}>
+                    {o.label}
                   </button>
                 ))}
               </div>
@@ -303,7 +317,7 @@ export function RMCalcView({ profile, lifts }: { profile: Profile; lifts: CalcLi
         <div className="flex flex-col gap-4 min-w-0">
           {!has && (
             <Card className="text-center py-10 text-mu text-sm">
-              Elige un ejercicio o escribe un peso para ver la carga, los discos y el calentamiento.
+              Elige un ejercicio o escribe un peso para ver la carga y los discos.
             </Card>
           )}
 
@@ -319,70 +333,53 @@ export function RMCalcView({ profile, lifts }: { profile: Profile; lifts: CalcLi
                   </button>
                 ))}
               </div>
-              <label className="flex items-center gap-3 min-h-[44px] mt-2 text-sm text-mu">
-                <input type="checkbox" checked={collars} onChange={e => setCollars(e.target.checked)} className="size-5 accent-[rgb(var(--c-ac))]" />
-                Con seguros (+{fmt(collarFor(unit))} {unit} por lado)
-              </label>
+              <div className="flex items-center gap-3 min-h-[44px] mt-2 text-sm text-mu">
+                <label className="flex items-center gap-3 flex-1 min-w-0">
+                  <input type="checkbox" checked={collars} onChange={e => setCollars(e.target.checked)} className="size-5 accent-[rgb(var(--c-ac))]" />
+                  Seguros por lado
+                </label>
+                {collars && (
+                  <span className="flex items-center gap-1.5">
+                    <input type="text" inputMode="decimal" value={collarText} aria-label={`Peso de cada seguro en ${unit}`}
+                      onChange={e => setCollarText(e.target.value.replace(/[^\d.,]/g, ''))}
+                      className="w-16 h-10 rounded-xl bg-p2 text-center text-sm font-bold tabular-nums outline-none" />
+                    <span className="text-xs">{unit}</span>
+                  </span>
+                )}
+              </div>
+              {collars && <p className="text-[11px] text-fa">Un par de 2,5 kg pesa 5 kg en total (2,5 kg por lado).</p>}
 
               <Barbell plates={plates} unit={unit} />
 
-              {loadable ? (
-                <p className="text-center font-display text-2xl font-bold tracking-tight tabular-nums">
-                  {plates.length ? <>por lado: {plates.map(fmt).join(' + ')}</> : 'Solo la barra'}
-                </p>
-              ) : (
-                <p className="text-center text-mu text-sm">Es menos que la barra vacía ({fmt(bar + collarTotal)} {unit}).</p>
-              )}
+              <p className="text-center font-display text-2xl font-bold tracking-tight">
+                {plates.length ? <>Cargar por lado: {groupPlates(plates)}</> : 'Solo la barra'}
+              </p>
               {leftover > 0 && <p className="text-center text-or text-xs mt-2">Faltan {fmt(leftover)} {unit} que no se pueden cargar con los discos estándar.</p>}
             </Card>
           )}
 
           {has && (
             <Card padding={false} className="overflow-hidden">
-              <div className="p-4 pb-3">
-                <Segmented id="calc-tab" value={tab} onChange={setTab}
-                  options={[['table', 'Porcentajes'], ['warmup', 'Calentamiento']] as const} />
+              <div className="p-4 pb-2">
+                <h2 className="text-xs font-semibold text-mu">Porcentajes · carga por lado</h2>
               </div>
-              {tab === 'table' ? (
-                <ul className="px-2 pb-2">
-                  {TABLE_PCTS.map(p => {
-                    const wt = roundToStep(oneRMu * p / 100, round)
-                    const active = p === pct
-                    const rp = Math.min(30, Math.max(1, Math.floor(30 * (100 / p - 1))))
-                    return (
-                      <li key={p}>
-                        <button type="button" onClick={() => setPct(p)} aria-pressed={active}
-                          className={cn('w-full min-h-[48px] grid grid-cols-[56px_1fr_auto] items-center gap-3 px-3 rounded-xl text-left transition-colors', active ? 'bg-ac/15' : 'hover:bg-p2')}>
-                          <span className={cn('font-display text-lg font-bold tabular-nums', active ? 'text-ac' : 'text-mu')}>{p}%</span>
-                          <span className="font-display text-2xl font-bold tabular-nums tracking-tight">{fmt(wt)}<span className="text-mu text-xs ml-1">{unit}</span></span>
-                          <span className="text-mu text-xs tabular-nums">~{rp} reps</span>
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              ) : (
-                <div className="px-4 pb-4">
-                  <p className="text-mu text-xs mb-3 flex items-center gap-1.5"><Flame size={14} className="text-or" aria-hidden />Rampa hasta {fmt(target)} {unit} ({pct}%)</p>
-                  {ramp.length === 0 ? <p className="text-mu text-sm">La carga es la barra: no hace falta rampa.</p> : (
-                    <ol className="flex flex-col gap-1.5">
-                      {ramp.map((s, i) => (
-                        <li key={i} className="flex items-center gap-3 p-3 rounded-2xl bg-p2 min-h-[56px]">
-                          <span className="size-7 flex-shrink-0 rounded-full bg-p3 grid place-items-center text-xs font-bold text-mu">{i + 1}</span>
-                          <span className="font-display text-2xl font-bold tabular-nums tracking-tight">{fmt(s.weight)}<span className="text-xs text-mu font-bold ml-1">{unit}</span></span>
-                          <span className="text-mu text-sm">× {s.reps}</span>
-                          <span className="ml-auto text-[11px] text-fa text-right min-w-0">{s.weight <= bar + collarTotal ? 'Barra vacía' : sideLabel(platesPerSide(s.weight, bar + collarTotal, unit).plates)}</span>
-                        </li>
-                      ))}
-                      <li className="flex items-center gap-3 p-3 rounded-2xl bg-ac/15 text-ac min-h-[56px]">
-                        <span className="size-7 flex-shrink-0 rounded-full bg-ac text-onac grid place-items-center text-xs font-bold">★</span>
-                        <span className="font-display text-2xl font-bold tabular-nums tracking-tight">{fmt(target)}<span className="text-xs font-bold ml-1">{unit}</span></span>
-                        <span className="text-sm font-bold">Series de trabajo</span>
-                      </li>
-                    </ol>
-                  )}
-                </div>
-              )}
+              <ul className="px-2 pb-2">
+                {TABLE_PCTS.map(p => {
+                  const ps = sideFor(oneRMu * p / 100)
+                  const wt = base + ps * 2
+                  const active = p === pct
+                  return (
+                    <li key={p}>
+                      <button type="button" onClick={() => setPct(p)} aria-pressed={active}
+                        className={cn('w-full min-h-[48px] grid grid-cols-[48px_1fr_auto] items-center gap-2 px-3 rounded-xl text-left transition-colors', active ? 'bg-ac/15' : 'hover:bg-p2')}>
+                        <span className={cn('font-display text-lg font-bold tabular-nums', active ? 'text-ac' : 'text-mu')}>{p}%</span>
+                        <span className="font-display text-2xl font-bold tabular-nums tracking-tight">{ps > 0 ? fmt(ps) : 'Barra'}{ps > 0 && <span className="text-mu text-xs ml-1">{unit}/lado</span>}</span>
+                        <span className="text-mu text-xs tabular-nums">total {fmt(wt)}</span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
             </Card>
           )}
         </div>
@@ -401,8 +398,10 @@ function HoldBtn({ hold, label, small, children }: { hold: ReturnType<typeof use
   )
 }
 
-function sideLabel(plates: number[]): string {
-  return plates.length ? plates.map(fmt).join(' + ') + ' /lado' : 'Barra'
+function groupPlates(plates: number[]): string {
+  const counts = new Map<number, number>()
+  for (const p of plates) counts.set(p, (counts.get(p) ?? 0) + 1)
+  return [...counts.entries()].map(([p, n]) => `${n} de ${fmt(p)}`).join(' y ')
 }
 
 /* ── Barbell ───────────────────────────────────────────────────────────── */

@@ -1,17 +1,16 @@
 'use client'
 // "Más": MacroFactor-style profile header + grouped lists. Each row opens its own screen (/settings/[section]).
 import { useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   UserCircle, Barbell, ShieldCheck, Buildings, UsersThree, ChartPolar, PaintBrush, Bell, Lock,
-  SquaresFour, SignOut, ArrowsLeftRight, BookOpenText, Lifebuoy, ShieldStar, CaretRight,
+  SquaresFour, SignOut, Storefront, Ticket, BookOpenText, Lifebuoy, ShieldStar,
 } from '@/components/ui/icons'
 import { Topbar } from '@/components/layout/Topbar'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ListGroup, ListRow } from '@/components/ui/kit'
-import { useModeSwitch } from '@/lib/hooks/useModeSwitch'
-import { MODE_LABEL, useShell } from '@/lib/hooks/useShell'
+import { RoleSwitch } from '@/components/layout/RoleSwitch'
+import { useShell } from '@/lib/hooks/useShell'
 import { createClient } from '@/lib/supabase/client'
 import { roleLabel } from '@/lib/utils/cn'
 import { APP_VERSION } from '@/lib/constants/version'
@@ -29,8 +28,7 @@ type Row = { href?: string; onClick?: () => void; icon: typeof Bell; label: stri
 
 export function SettingsHub({ profile, ownsBox }: { profile: Profile; ownsBox: boolean }) {
   const router = useRouter()
-  const { canSwitchMode, viewMode } = useShell()
-  const { go, next } = useModeSwitch()
+  const { viewMode } = useShell()
   const [confirmOut, setConfirmOut] = useState(false)
   const [busy, setBusy] = useState(false)
   const initials = profile.full_name.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase()
@@ -45,13 +43,16 @@ export function SettingsHub({ profile, ownsBox }: { profile: Profile; ownsBox: b
 
   const groups: { title: string; rows: Row[] }[] = [
     { title: 'General', rows: [
-      { href: '/settings/profile', icon: UserCircle, label: 'Perfil' },
+      { href: '/settings/profile', icon: UserCircle, label: 'Mi perfil' },
+      ...(viewMode === 'athlete' ? [
+        { href: '/store', icon: Storefront, label: 'Tienda', hint: 'Compra o renueva tu plan' },
+        { href: '/plan', icon: Ticket, label: 'Mi plan', hint: 'Clases e historial' },
+      ] : []),
       ...(ownsBox ? [{ href: '/settings/box', icon: Buildings, label: 'Mi box' }] : []),
       { href: '/settings/boxes', icon: UsersThree, label: 'Mis boxes', hint: 'Unirme a otro' },
       { href: '/settings/training', icon: Barbell, label: 'Entrenamiento', hint: `${profile.preferred_unit} · ${profile.sex === 'f' ? 'Femenino' : profile.sex === 'm' ? 'Masculino' : 'Sin definir'}` },
       { href: '/settings/athletic', icon: ChartPolar, label: 'Perfil atlético' },
       { href: '/movements', icon: BookOpenText, label: 'Biblioteca de ejercicios' },
-      ...(canSwitchMode ? [{ onClick: () => go(next), icon: ArrowsLeftRight, label: `Cambiar a modo ${MODE_LABEL[next].toLowerCase()}`, hint: viewMode ? MODE_LABEL[viewMode] : undefined }] : []),
     ]},
     { title: 'Funciones', rows: [
       { href: '/settings/notifications', icon: Bell, label: 'Notificaciones' },
@@ -63,8 +64,8 @@ export function SettingsHub({ profile, ownsBox }: { profile: Profile; ownsBox: b
       { href: '/settings/security', icon: ShieldCheck, label: 'Cuenta y seguridad' },
     ]},
     { title: 'Comunidad y ayuda', rows: [
-      { href: '/league', icon: ShieldStar, label: 'Liga' },
-      { href: '/support', icon: Lifebuoy, label: 'Ayuda y soporte', hint: 'Reportar un problema' },
+      { href: '/league', icon: ShieldStar, label: 'Liga', hint: 'Niveles, racha y retos' },
+      { href: '/support', icon: Lifebuoy, label: 'Ayuda', hint: 'Reportar un problema' },
     ]},
   ]
 
@@ -72,7 +73,7 @@ export function SettingsHub({ profile, ownsBox }: { profile: Profile; ownsBox: b
     <>
       <Topbar title="Más" profile={profile} />
       <div className="p-4 lg:p-6 flex flex-col gap-7 max-w-2xl w-full mx-auto pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-6">
-        <Link href="/settings/profile" className="tap-card flex items-center gap-4 p-4 rounded-2xl bg-p">
+        <div className="flex items-center gap-4 p-4 rounded-2xl bg-p">
           {profile.avatar_url
             ? <img src={profile.avatar_url} alt="" className="size-16 rounded-full object-cover flex-shrink-0" />
             : <span className="size-16 rounded-full bg-t text-bg grid place-items-center text-xl font-semibold flex-shrink-0" aria-hidden>{initials}</span>}
@@ -80,8 +81,12 @@ export function SettingsHub({ profile, ownsBox }: { profile: Profile; ownsBox: b
             <span className="block text-[22px] font-semibold tracking-tight leading-tight truncate">{profile.full_name}</span>
             <span className="block text-mu text-sm truncate">{since ? `Miembro desde ${since}` : roleLabel(profile.role)}</span>
           </span>
-          <CaretRight size={14} className="text-fa flex-shrink-0" aria-hidden />
-        </Link>
+        </div>
+
+        <section className="flex flex-col gap-3">
+          <h2 className="text-[22px] font-semibold tracking-tight leading-none px-1">Cambiar de modo</h2>
+          <div className="flex flex-col gap-1.5"><RoleSwitch /></div>
+        </section>
 
         {groups.map(g => g.rows.length > 0 && (
           <section key={g.title} className="flex flex-col gap-3">

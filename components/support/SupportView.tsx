@@ -35,11 +35,11 @@ export function SupportView({ profile, tickets, missing, openNew, from }: { prof
             <span className="size-12 rounded-2xl bg-bl/15 text-bl grid place-items-center flex-shrink-0"><Lifebuoy size={26} weight="duotone" aria-hidden /></span>
             <div>
               <h2 className="font-display text-xl font-bold tracking-tight">¿Algo no funciona?</h2>
-              <p className="text-sm text-mu text-pretty">Cuéntanos qué pasó. También puedes mandarnos ideas o dudas.</p>
+              <p className="text-sm text-mu text-pretty">Cuéntanos qué pasó y lo revisamos.</p>
             </div>
           </div>
           <button type="button" onClick={() => setSheet(true)} disabled={missing}
-            className="h-12 rounded-full bg-t text-bg font-bold flex items-center justify-center gap-2 disabled:opacity-40"><Plus size={18} weight="bold" aria-hidden /> Escribir a soporte</button>
+            className="h-12 rounded-full bg-t text-bg font-bold flex items-center justify-center gap-2 disabled:opacity-40"><Plus size={18} weight="bold" aria-hidden /> Reportar un problema</button>
           {missing && <p className="text-xs text-or">El envío de mensajes estará disponible muy pronto.</p>}
         </div>
 

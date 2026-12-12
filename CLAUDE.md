@@ -418,3 +418,13 @@ All Supabase queries, TypeScript types, and business logic live in `lib/` and pa
 - **Calculator** (`/calc`, `RMCalcView`): pick a lift from your records or estimate (Epley/Brzycki), % chips + slider, rounding, plates per side with bar/collars, % table, warm-up ramp, "Guardar como RM".
 - Supabase file: `supabase/ACTUALIZAR_3_bienestar.sql` (018).
 - Reference apps (MacroFactor, Iron Fit) are inspiration for specific parts only; the home widgets and the floating bottom capsule stay as they are.
+
+### Athlete audit (Dec 2026): store, Liga + retos, navigation (020, 021)
+
+- **Plans & store (020)**: `/plan` (Mi plan: plan in force, classes used/left, expiry, history, requests) and `/store` (Tienda: box plans with `membership_plans.payment_url`/`description` and the box's `boxes.payment_info` transfer data, saved via `set_box_payment_info()`). "Ya pagué" inserts `plan_requests`; box admins approve/reject in `/manage/plans` (`approve_plan_request` creates the membership). Home widget `plan` ("Tu plan"). Demo: `lib/demo/store.ts`.
+- **Liga + retos (021)**: `/league` = level path Bronce→Élite, 12 medals (display only, computed server-side), box challenges (only staff create/edit: `is_box_staff()`; entries only by participants while running) and APEX challenges, ranking, XP table. `/challenges` redirects to `/league#retos`. Squads UI removed (tables kept).
+- **Navigation**: avatar menu instead of the gear (`ProfileMenu`), Más starts with Mi perfil / Tienda / Mi plan, `RoleSwitch` shows disabled greyscale modes for people without that role. `/coach/wod-live` has a server guard layout.
+- **Classes**: whole card opens a sheet; states Disponible/Reservada/Asististe/Lista de espera/Llena/Ya empezó/Cancelada; confirm before booking; bell + system notice; attendees; Google Calendar / .ics (`components/classes/calendar-links.ts`).
+- **RM save**: `LogSheet` (Un entreno por mi cuenta) also saves a `pr_records` row for 1×1–3 reps with load; success toasts only after a confirmed write.
+- **WOD**: parts by `movements[].section` ('enfoque' | 'skill' | 'wod', set in PublishWodPanel) or description headers; order Enfoque → Skill → WOD → La última vez → Tus números → Músculos → result → leaderboard. Calculator: per-side load is the main number, collars, small-plate options, no warm-up or rep suggestions. `/competitions` = editable personal tournament history.
+- Supabase file: `supabase/ACTUALIZAR_4_tienda_liga.sql` (020 + 021).

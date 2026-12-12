@@ -108,3 +108,19 @@ export function warmupRamp(target: number, bar: number, step: number): { weight:
   }
   return sets
 }
+
+/* ── Per-side loading with a smallest available plate ────────────────────── */
+
+/** Plates for ONE side when the box owns nothing lighter than `minPlate` (in `unit`). Heaviest first. */
+export function platesForSide(perSide: number, unit: Unit, minPlate: number): { plates: number[]; leftover: number } {
+  const set = PLATES[unit].filter(p => p >= minPlate - 1e-9)
+  if (!set.some(p => Math.abs(p - minPlate) < 1e-9)) set.push(minPlate)
+  set.sort((a, b) => b - a)
+  let remaining = perSide
+  const plates: number[] = []
+  if (remaining <= 1e-9) return { plates, leftover: 0 }
+  for (const plate of set) {
+    while (remaining >= plate - 1e-6) { plates.push(plate); remaining -= plate }
+  }
+  return { plates, leftover: Math.round(Math.max(0, remaining) * 2 * 100) / 100 }
+}

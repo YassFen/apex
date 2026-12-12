@@ -14,6 +14,7 @@ import type { Banner } from '@/lib/utils/banners'
 import type { TipsData } from '@/components/athlete/AthleteDashboard'
 import type { Wellness } from '@/components/wellness/data'
 import { BannerStrip } from '@/components/home/BannerStrip'
+import type { HomePlan } from '@/components/store/data'
 
 interface Props {
   profile: Profile
@@ -37,9 +38,10 @@ interface Props {
   banners?: Banner[]
   tipsData?: TipsData
   wellness?: Wellness | null
+  myPlan?: HomePlan | null
 }
 
-export function DashboardDispatcher({ profile, coachBox, prs, movements = [], athleteCount = 0, todayWod = null, todayResults = 0, recentMembers = [], athleteToday = null, hasBox = false, resultDates = [], nextEvent = null, hits = [], goals = [], logDates = [], goalsMissing = false, coachActivity, challenges = null, banners = [], tipsData, wellness = null }: Props) {
+export function DashboardDispatcher({ profile, coachBox, prs, movements = [], athleteCount = 0, todayWod = null, todayResults = 0, recentMembers = [], athleteToday = null, hasBox = false, resultDates = [], nextEvent = null, hits = [], goals = [], logDates = [], goalsMissing = false, coachActivity, challenges = null, banners = [], tipsData, wellness = null, myPlan }: Props) {
   const { viewMode } = useShell()
   const router = useRouter()
   useEffect(() => { if (viewMode === 'admin') router.replace('/manage') }, [viewMode, router])
@@ -48,5 +50,5 @@ export function DashboardDispatcher({ profile, coachBox, prs, movements = [], at
   if (viewMode === 'coach' || viewMode === 'admin') {
     return <CoachDashboard profile={profile} box={coachBox} athleteCount={athleteCount} todayWod={todayWod} todayResults={todayResults} recentMembers={recentMembers} nextEvent={nextEvent} activity={coachActivity} challenges={challenges} banners={strip} wellness={wellness} />
   }
-  return <AthleteDashboard profile={profile} prs={prs} movements={movements} today={athleteToday} hasBox={hasBox} resultDates={resultDates} nextEvent={nextEvent} hits={hits} goals={goals} logDates={logDates} goalsMissing={goalsMissing} challenges={challenges} banners={strip} tipsData={tipsData} />
+  return <AthleteDashboard profile={profile} prs={prs} movements={movements} today={athleteToday} hasBox={hasBox} resultDates={resultDates} nextEvent={nextEvent} hits={hits} goals={goals} logDates={logDates} goalsMissing={goalsMissing} challenges={challenges} banners={strip} tipsData={tipsData} myPlan={myPlan} />
 }

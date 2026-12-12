@@ -143,6 +143,7 @@ export function WodView({ profile, wod: initialWod, results: initialResults, mem
     ? `/timer?mode=${wod.type}${wod.duration_mins ? `&mins=${wod.duration_mins}` : ''}&wod=${encodeURIComponent(wod.title)}`
     : null
 
+  const parts = useMemo(() => splitParts(wod?.description ?? '', movements, wod?.type), [wod?.description, movements, wod?.type])
   const libraryOf = (name: string) => library.find(x => x.name.toLowerCase() === String(name ?? '').toLowerCase())
   // Muscle groups this WOD works, most frequent first.
   const muscles = useMemo(() => {
@@ -218,8 +219,28 @@ export function WodView({ profile, wod: initialWod, results: initialResults, mem
                 {movements.length > 0 && <span className="px-2 py-1 rounded-md bg-p2 text-xs tabular-nums">{movements.length} {movements.length === 1 ? 'movimiento' : 'movimientos'}</span>}
               </div>
               <h2 className="text-[28px] leading-tight font-semibold tracking-tight text-balance mt-3">{wod.title}</h2>
-              {wod.description && <p className="text-mu text-sm leading-relaxed whitespace-pre-line mt-2 text-pretty">{wod.description}</p>}
             </section>
+
+            {parts.map(part => (
+              <section key={part.key} className="flex flex-col gap-3">
+                <SectionHeader title={part.label} />
+                {part.text && <p className="text-mu text-sm leading-relaxed whitespace-pre-line px-1 text-pretty">{part.text}</p>}
+                {part.movs.length > 0 && (
+                  <ol className="rounded-2xl bg-p overflow-hidden divide-y divide-[var(--ln)]" aria-label={part.label}>
+                    {part.movs.map(({ m, i }) => (
+                      <MovRow key={i} m={m} i={i} lib={libraryOf(m.name)} onInfo={setInfo} />
+                    ))}
+                  </ol>
+                )}
+              </section>
+            ))}
+
+            {loadHistory && (
+              <LastTimeCard movements={movements} categoryOf={n => libraryOf(n)?.category} maxes={maxes} history={loadHistory}
+                unit={profile.preferred_unit ?? 'kg'} date={wod.scheduled_for ?? selectedDate ?? todayISO()} />
+            )}
+
+            <YourNumbers movements={movements} maxes={maxes} unit={profile.preferred_unit ?? 'kg'} />
 
             {muscles.length > 0 && (
               <section className="flex flex-col gap-3">
@@ -233,46 +254,6 @@ export function WodView({ profile, wod: initialWod, results: initialResults, mem
                     </div>
                   ))}
                 </div>
-              </section>
-            )}
-
-            {movements.length > 0 && (
-              <section className="flex flex-col gap-3">
-                <SectionHeader title="Ejercicios" />
-                <ol className="rounded-2xl bg-p overflow-hidden divide-y divide-[var(--ln)]" aria-label="Movimientos">
-                  {movements.map((m: any, i: number) => {
-                    const lib = libraryOf(m.name)
-                    const thumb = youtubeThumb(lib?.video_url)
-                    const sets = Math.max(1, Math.min(8, Number(m.sets) || 1))
-                    const reps = String(m.reps ?? '').trim()
-                    const line = `${reps}${reps && /^\d+$/.test(reps) ? ' reps' : ''}${m.weight ? `${reps ? ' · ' : ''}${m.weight}` : ''}`
-                    const initials = String(m.name ?? '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w[0]).join('').toUpperCase()
-                    return (
-                      <li key={i}>
-                        <button type="button" onClick={() => setInfo(lib ?? { id: `wod-${i}`, name: m.name, category: 'weightlifting', description: null, video_url: null })}
-                          className="w-full text-left flex items-start gap-3.5 p-4 hover:bg-p2 transition-colors" aria-label={`${m.name}: cómo se hace`}>
-                          {thumb
-                            ? <img src={thumb} alt="" width={48} height={48} className="size-12 rounded-xl object-cover flex-shrink-0 bg-p2" />
-                            : <span className="size-12 rounded-xl bg-p2 grid place-items-center text-sm text-mu flex-shrink-0 tracking-wide">{initials}</span>}
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-[16px] font-medium truncate">{m.name}</span>
-                            {sets > 1 ? (
-                              <span className="flex flex-col gap-1 mt-1.5">
-                                {Array.from({ length: sets }, (_, k) => (
-                                  <span key={k} className="flex items-center gap-2 text-sm text-mu">
-                                    <span className="size-5 rounded-full bg-p2 grid place-items-center text-[11px] tabular-nums text-t/80">{k + 1}</span>
-                                    <span className="tabular-nums">{line || '—'}</span>
-                                  </span>
-                                ))}
-                              </span>
-                            ) : line ? <span className="block text-sm text-mu mt-0.5 tabular-nums">{line}</span> : null}
-                          </span>
-                          <Info size={16} className="text-fa flex-shrink-0 mt-1" aria-hidden />
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ol>
               </section>
             )}
 
@@ -302,13 +283,6 @@ export function WodView({ profile, wod: initialWod, results: initialResults, mem
                 </button>
               </div>
             )}
-
-            {loadHistory && (
-              <LastTimeCard movements={movements} categoryOf={n => libraryOf(n)?.category} maxes={maxes} history={loadHistory}
-                unit={profile.preferred_unit ?? 'kg'} date={wod.scheduled_for ?? selectedDate ?? todayISO()} />
-            )}
-
-            <YourNumbers movements={movements} maxes={maxes} unit={profile.preferred_unit ?? 'kg'} />
 
             <WodLeaderboard results={ranked} currentUserId={profile.id} bumps={bumps} onBump={toggleBump} />
           </>
@@ -377,5 +351,67 @@ function YourNumbers({ movements, maxes, unit }: { movements: any[]; maxes: { na
         ))}
       </ul>
     </section>
+  )
+}
+
+type PartKey = 'focus' | 'skill' | 'wod'
+interface WodPart { key: PartKey; label: string; text: string; movs: { m: any; i: number }[] }
+
+const PART_LABEL: Record<PartKey, string> = { focus: 'Enfoque / trabajo inicial', skill: 'Trabajo intermedio / skill', wod: 'WOD del día' }
+const HEADER_RE = new RegExp('^\\s*(enfoque|foco|trabajo inicial|fuerza|strength|skill|t[eé]cnica|trabajo intermedio|intermedio|accesorio|wod|metcon|wod del d[ií]a)\\s*[:–-]\\s*(.*)$', 'i')
+const keyOf = (h: string): PartKey => {
+  const t = h.toLowerCase()
+  if (/enfoque|foco|inicial|fuerza|strength/.test(t)) return 'focus'
+  if (/skill|t[eé]cnica|intermedio|accesorio/.test(t)) return 'skill'
+  return 'wod'
+}
+
+/** The coach writes one description and one movement list. Parts are read from "Fuerza: …" style headers in the description and an optional `section` on each movement. */
+function splitParts(description: string, movements: any[], type?: string): WodPart[] {
+  const text: Record<PartKey, string[]> = { focus: [], skill: [], wod: [] }
+  let cur: PartKey = 'wod'
+  for (const line of description.split(/\r?\n/)) {
+    const h = HEADER_RE.exec(line)
+    if (h) { cur = keyOf(h[1]); if (h[2].trim()) text[cur].push(h[2].trim()) } else if (line.trim()) text[cur].push(line.trim())
+  }
+  const movs: Record<PartKey, { m: any; i: number }[]> = { focus: [], skill: [], wod: [] }
+  movements.forEach((m, i) => {
+    const s = String(m?.section ?? '').toLowerCase()
+    movs[s ? keyOf(s) : 'wod'].push({ m, i })
+  })
+  const keys = (['focus', 'skill', 'wod'] as PartKey[]).filter(k => text[k].length > 0 || movs[k].length > 0)
+  void type
+  return keys.map(k => ({ key: k, label: keys.length === 1 ? PART_LABEL.wod : PART_LABEL[k], text: text[k].join('\n'), movs: movs[k] }))
+}
+
+function MovRow({ m, i, lib, onInfo }: { m: any; i: number; lib?: Movement; onInfo: (m: Movement) => void }) {
+  const thumb = youtubeThumb(lib?.video_url)
+  const sets = Math.max(1, Math.min(8, Number(m.sets) || 1))
+  const reps = String(m.reps ?? '').trim()
+  const line = `${reps}${reps && /^\d+$/.test(reps) ? ' reps' : ''}${m.weight ? `${reps ? ' · ' : ''}${m.weight}` : ''}`
+  const initials = String(m.name ?? '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w[0]).join('').toUpperCase()
+  return (
+    <li key={i}>
+      <button type="button" onClick={() => onInfo(lib ?? { id: `wod-${i}`, name: m.name, category: 'weightlifting', description: null, video_url: null })}
+        className="w-full text-left flex items-start gap-3.5 p-4 hover:bg-p2 transition-colors" aria-label={`${m.name}: cómo se hace`}>
+        {thumb
+          ? <img src={thumb} alt="" width={48} height={48} className="size-12 rounded-xl object-cover flex-shrink-0 bg-p2" />
+          : <span className="size-12 rounded-xl bg-p2 grid place-items-center text-sm text-mu flex-shrink-0 tracking-wide">{initials}</span>}
+        <span className="min-w-0 flex-1">
+          <span className="block text-[16px] font-medium truncate">{m.name}</span>
+          {sets > 1 ? (
+            <span className="flex flex-col gap-1 mt-1.5">
+              {Array.from({ length: sets }, (_, k) => (
+                <span key={k} className="flex items-center gap-2 text-sm text-mu">
+                  <span className="size-5 rounded-full bg-p2 grid place-items-center text-[11px] tabular-nums text-t/80">{k + 1}</span>
+                  <span className="tabular-nums">{line || '—'}</span>
+                </span>
+              ))}
+            </span>
+          ) : line ? <span className="block text-sm text-mu mt-0.5 tabular-nums">{line}</span> : null}
+        </span>
+        <Info size={16} className="text-fa flex-shrink-0 mt-1" aria-hidden />
+      </button>
+    </li>
   )
 }

@@ -1,4 +1,4 @@
-// DEMO MODE — the XP / league / squad RPCs of migration 014, computed on the in-memory store.
+// DEMO MODE — the XP / league RPCs of migration 014 (+ the old squad RPCs), computed on the in-memory store.
 import { addDaysISO, todayISO } from '@/lib/utils/dates'
 import { streakOf } from '@/lib/utils/progress'
 import type { Row, Store } from './engine'
@@ -7,7 +7,7 @@ const TRAINING = new Set(['wod', 'class', 'pr', 'lift', 'benchmark', 'log'])
 const day = (ts: string | undefined) => (ts ? String(ts).slice(0, 10) : todayISO())
 const mondayOf = (d: string) => { const wd = (new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7; return addDaysISO(d, -wd) }
 
-/** Builds the ledger from the seed the first time (like the backfill in 014), plus squads and a challenge. */
+/** Builds the ledger from the seed the first time (like the backfill in 014), plus the app challenges. */
 function ledger(store: Store, me: string): Row[] {
   if (store.xp_events) return store.xp_events
   const ev: Row[] = []
@@ -21,18 +21,10 @@ function ledger(store: Store, me: string): Row[] {
   for (const b of store.benchmarks ?? []) push(b.user_id, 'benchmark', 20, `bench:${b.id}`, day(b.recorded_at))
   store.xp_events = ev
 
+  // Duplas/cuartetos are no longer shown in Liga: the demo starts without squads (the RPCs still work).
   const today = todayISO()
-  const athletes = (store.profiles ?? []).filter(p => p.id !== me).slice(0, 3)
-  store.squads = [
-    { id: 'sq-duo', name: 'Los de las 7', size: 2, invite_code: 'DUO7AM', created_by: me, created_at: `${addDaysISO(today, -20)}T10:00:00Z` },
-    { id: 'sq-four', name: 'Cuarteto Cordillera', size: 4, invite_code: 'CORD44', created_by: athletes[0]?.id ?? me, created_at: `${addDaysISO(today, -9)}T10:00:00Z` },
-  ]
-  store.squad_members = [
-    { squad_id: 'sq-duo', user_id: me, joined_at: `${addDaysISO(today, -20)}T10:00:00Z` },
-    ...(athletes[0] ? [{ squad_id: 'sq-duo', user_id: athletes[0].id, joined_at: `${addDaysISO(today, -20)}T11:00:00Z` }] : []),
-    { squad_id: 'sq-four', user_id: me, joined_at: `${addDaysISO(today, -9)}T10:00:00Z` },
-    ...athletes.slice(1, 3).map((a, i) => ({ squad_id: 'sq-four', user_id: a.id, joined_at: `${addDaysISO(today, -9)}T1${i + 1}:00:00Z` })),
-  ]
+  store.squads ??= []
+  store.squad_members ??= []
   store.squad_days = []
   const mon = mondayOf(today)
   store.app_challenges ??= [

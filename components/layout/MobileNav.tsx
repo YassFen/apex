@@ -5,13 +5,13 @@ import { usePathname } from 'next/navigation'
 import { Reorder, motion } from 'motion/react'
 import {
   LayoutGrid, Flame, Timer, TrendingUp, Activity, Users, ArrowLeftRight, MoreHorizontal,
-  Trophy, Calculator, BarChart3, Gear, History, ChevronRight, CalendarDays, Medal, BookOpenText, Flag,
-  SlidersHorizontal, ArrowCounterClockwise, CalendarCheck, Megaphone, Ticket, ChalkboardTeacher, ChartPieSlice, ShieldCheck, Lifebuoy, RectangleDashed, ShieldStar, Books,
+  Trophy, Calculator, BarChart3, Gear, History, ChevronRight, CalendarDays, Medal, BookOpenText,
+  SlidersHorizontal, ArrowCounterClockwise, UserCircle, Storefront, CalendarCheck, Megaphone, Ticket, ChalkboardTeacher, ChartPieSlice, ShieldCheck, Lifebuoy, RectangleDashed, ShieldStar, Books,
 } from '@/components/ui/icons'
 import { cn } from '@/lib/utils/cn'
 import { SPRING } from '@/components/ui/motion'
-import { useShell, MODE_LABEL, type ViewMode } from '@/lib/hooks/useShell'
-import { useModeSwitch } from '@/lib/hooks/useModeSwitch'
+import { useShell, type ViewMode } from '@/lib/hooks/useShell'
+import { RoleSwitch } from '@/components/layout/RoleSwitch'
 import { Modal } from '@/components/ui/Modal'
 import { MorphIcon } from '@/components/ui/MorphIcon'
 import { playSound } from '@/lib/utils/sound'
@@ -20,17 +20,20 @@ import type { Profile } from '@/lib/types/database'
 type Item = { href: string; label: string; short: string; icon: typeof Flame; desc: string }
 
 // Every destination a person can pin to the tab bar. `short` is the 1-word tab label.
+const PROFILE_ITEM: Item = { href: '/settings/profile', label: 'Mi perfil', short: 'Perfil', icon: UserCircle, desc: 'Tu foto, datos y box' }
 const ATHLETE_ITEMS: Item[] = [
+  PROFILE_ITEM,
+  { href: '/store',        label: 'Tienda',            short: 'Tienda',   icon: Storefront,  desc: 'Compra o renueva tu plan' },
+  { href: '/plan',         label: 'Mi plan',           short: 'Plan',     icon: Ticket,      desc: 'Tus clases y tu historial' },
   { href: '/dashboard',    label: 'Inicio',            short: 'Inicio',    icon: LayoutGrid,  desc: 'Tu estado y tus widgets' },
   { href: '/wod',          label: 'WOD del día',       short: 'WOD',       icon: Flame,       desc: 'El WOD de tu box y el ranking' },
   { href: '/calendar',     label: 'Calendario',        short: 'Agenda',    icon: CalendarDays, desc: 'WODs programados y competencias' },
   { href: '/classes',      label: 'Clases',            short: 'Clases',    icon: CalendarCheck, desc: 'Reserva tu clase y mira tu plan' },
   { href: '/announcements', label: 'Comunicados',      short: 'Avisos',    icon: Megaphone,   desc: 'Comunicados de tu box' },
-  { href: '/league',       label: 'Liga',              short: 'Liga',      icon: ShieldStar,  desc: 'Tu liga, racha, duplas y retos' },
+  { href: '/league',       label: 'Liga',              short: 'Liga',      icon: ShieldStar,  desc: 'Tu nivel, racha y retos' },
   { href: '/prs',          label: 'Récords',           short: 'Récords',       icon: TrendingUp,  desc: 'Tus RMs y su evolución' },
   { href: '/timer',        label: 'Timer',             short: 'Timer',     icon: Timer,       desc: 'For Time, AMRAP, EMOM, Tabata' },
   { href: '/calc',         label: 'Calculadora RM',    short: 'Calcular',  icon: Calculator,  desc: 'Porcentajes y discos' },
-  { href: '/challenges',   label: 'Retos',             short: 'Retos',     icon: Flag,        desc: 'Desafíos con tu box' },
   { href: '/competitions', label: 'Competencias',      short: 'Torneos',   icon: Medal,       desc: 'Resultados y tu progreso' },
   { href: '/movements',    label: 'Ejercicios',        short: 'Ejercicios', icon: BookOpenText, desc: 'Cómo se hace cada uno' },
   { href: '/wod/history',  label: 'Historial de WODs', short: 'Historial', icon: History,     desc: 'Tus resultados día a día' },
@@ -39,6 +42,7 @@ const ATHLETE_ITEMS: Item[] = [
   { href: '/settings',     label: 'Configuración',     short: 'Ajustes',   icon: Gear,        desc: 'Perfil, box, avisos y apariencia' },
 ]
 const COACH_ITEMS: Item[] = [
+  PROFILE_ITEM,
   { href: '/dashboard',         label: 'Inicio',              short: 'Inicio',    icon: LayoutGrid,   desc: 'Clases, actividad y tu box' },
   { href: '/coach/publish-wod', label: 'Publicar WOD',        short: 'WOD',       icon: Flame,        desc: 'El WOD del día para todas las clases' },
   { href: '/coach/library',     label: 'Biblioteca de WODs',  short: 'Biblioteca', icon: Books,       desc: 'Todos los WODs enviados, para reutilizar' },
@@ -49,7 +53,7 @@ const COACH_ITEMS: Item[] = [
   { href: '/coach/athletes',    label: 'Atletas',             short: 'Atletas',   icon: Users,        desc: 'Tu roster e inactivos' },
   { href: '/coach/wod-live',    label: 'En vivo',             short: 'En vivo',   icon: Activity,     desc: 'Quién ya registró el WOD' },
   { href: '/analytics',         label: 'Estadísticas',        short: 'Datos',     icon: BarChart3,    desc: 'Progreso del box' },
-  { href: '/challenges',        label: 'Retos',               short: 'Retos',     icon: Flag,         desc: 'Desafíos del box' },
+  { href: '/league',            label: 'Liga y retos',        short: 'Liga',      icon: ShieldStar,   desc: 'Niveles y retos del box' },
   { href: '/movements',         label: 'Ejercicios',          short: 'Ejercicios', icon: BookOpenText, desc: 'Crea los de tu box' },
   { href: '/timer',             label: 'Timer',               short: 'Timer',     icon: Timer,        desc: 'For Time, AMRAP, EMOM, Tabata' },
   { href: '/calc',              label: 'Calculadora RM',      short: 'Calcular',  icon: Calculator,   desc: 'Porcentajes y discos' },
@@ -57,6 +61,7 @@ const COACH_ITEMS: Item[] = [
   { href: '/settings',          label: 'Configuración',       short: 'Ajustes',   icon: Gear,         desc: 'Perfil, box, avisos y apariencia' },
 ]
 const ADMIN_ITEMS: Item[] = [
+  PROFILE_ITEM,
   { href: '/manage',          label: 'Resumen',       short: 'Resumen',   icon: ChartPieSlice,     desc: 'Números y alertas del box' },
   { href: '/manage/members',  label: 'Personas',      short: 'Personas',  icon: Users,             desc: 'Fichas, planes y asistencia' },
   { href: '/manage/schedule', label: 'Horarios',      short: 'Horarios',  icon: CalendarDays,      desc: 'Grilla de clases y cupos' },
@@ -77,13 +82,26 @@ const DEFAULT_TABS: Record<ViewMode, string[]> = {
 const tabsKey = (m: ViewMode) => `apex.tabs.${m}`
 
 function isActive(pathname: string, href: string) {
+  if (href === '/settings' && pathname.startsWith('/settings/profile')) return false
   return pathname === href || (href !== '/dashboard' && href !== '/manage' && pathname.startsWith(href + '/'))
+}
+
+/** Saved tabs minus anything that no longer exists (e.g. /challenges, now inside Liga); refilled from the defaults. */
+function cleanPinned(saved: unknown, items: Item[], defaults: string[]): string[] {
+  if (!Array.isArray(saved)) return defaults
+  const out: string[] = []
+  for (const raw of saved) {
+    const h = raw === '/challenges' ? '/league' : raw
+    if (typeof h === 'string' && items.some(i => i.href === h) && !out.includes(h)) out.push(h)
+  }
+  for (const d of defaults) if (out.length < 4 && !out.includes(d)) out.push(d)
+  for (const i of items) if (out.length < 4 && !out.includes(i.href)) out.push(i.href)
+  return out.slice(0, 4)
 }
 
 export function MobileNav({ profile }: { profile: Profile }) {
   const pathname = usePathname()
-  const { viewMode, canSwitchMode, modes, isPlatformAdmin, boxes, activeBoxId, setActiveBoxId } = useShell()
-  const { go } = useModeSwitch()
+  const { viewMode, isPlatformAdmin, boxes, activeBoxId, setActiveBoxId } = useShell()
   const [moreOpen, setMoreOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const coach = viewMode === 'coach'
@@ -93,7 +111,7 @@ export function MobileNav({ profile }: { profile: Profile }) {
   useEffect(() => {
     try {
       const v = JSON.parse(localStorage.getItem(tabsKey(viewMode)) ?? 'null')
-      setPinned(Array.isArray(v) && v.length === 4 && v.every((h: string) => items.some(i => i.href === h)) ? v : DEFAULT_TABS[viewMode])
+      setPinned(cleanPinned(v, items, DEFAULT_TABS[viewMode]))
     } catch { setPinned(DEFAULT_TABS[viewMode]) }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewMode])
@@ -167,18 +185,7 @@ export function MobileNav({ profile }: { profile: Profile }) {
             </span>
           </button>
 
-          {canSwitchMode && modes.filter(m => m !== viewMode).map(m => (
-            <button key={m} type="button" onClick={() => { go(m); setMoreOpen(false) }}
-              className="flex items-center gap-3.5 p-3 rounded-2xl bg-p2 hover:bg-p3 transition-colors text-left">
-              <span className="size-10 rounded-xl grid place-items-center flex-shrink-0 bg-bl/15 text-bl">
-                <ArrowLeftRight size={20} aria-hidden />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold text-sm">Cambiar a modo {MODE_LABEL[m].toLowerCase()}</span>
-                <span className="block text-mu text-xs">{m === 'admin' ? 'Personas, planes, horarios y coaches' : m === 'coach' ? 'Publicar WODs y ver tu box' : 'Tus RMs, WOD y timer personal'}</span>
-              </span>
-            </button>
-          ))}
+          <RoleSwitch onDone={() => setMoreOpen(false)} />
 
           {isPlatformAdmin && (
             <Link href="/admin" className="flex items-center gap-3.5 p-3 rounded-2xl bg-p2 hover:bg-p3 transition-colors">

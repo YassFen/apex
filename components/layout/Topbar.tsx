@@ -1,9 +1,9 @@
 'use client'
-import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { motion } from 'motion/react'
-import { CaretLeft, Gear } from '@/components/ui/icons'
+import { CaretLeft } from '@/components/ui/icons'
 import { NotificationBell } from '@/components/layout/NotificationBell'
+import { ProfileMenu } from '@/components/layout/ProfileMenu'
 import type { Profile } from '@/lib/types/database'
 
 interface TopbarProps {
@@ -32,7 +32,7 @@ function parentOf(pathname: string): string | null {
  * Large-title header (iOS style). Nested screens get a back arrow, since iPhone has no
  * system back button. Notifications and Settings live on every screen.
  */
-export function Topbar({ title, actions, backHref }: TopbarProps) {
+export function Topbar({ title, profile, actions, backHref }: TopbarProps) {
   const pathname = usePathname()
   const router = useRouter()
   const back = backHref === undefined ? parentOf(pathname) : backHref
@@ -55,10 +55,7 @@ export function Topbar({ title, actions, backHref }: TopbarProps) {
       <div className="flex items-center gap-1.5 flex-shrink-0">
         {actions}
         <NotificationBell />
-        <Link href="/settings" aria-label="Configuración" title="Configuración"
-          className="size-10 grid place-items-center rounded-full bg-p2 text-t hover:bg-p3 active:scale-95 transition">
-          <Gear size={20} aria-hidden />
-        </Link>
+        <ProfileMenu profile={profile} />
       </div>
     </header>
   )

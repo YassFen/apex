@@ -14,6 +14,7 @@ import type { Banner } from '@/lib/utils/banners'
 import { toPastLifts, toPrEntries } from '@/lib/utils/load-history'
 import { loadWellness, type Wellness } from '@/components/wellness/data'
 import type { TipsData } from '@/components/athlete/AthleteDashboard'
+import { loadHomePlan } from '@/components/store/data'
 import type { Profile, Box, Movement } from '@/lib/types/database'
 
 export default async function DashboardPage() {
@@ -101,6 +102,8 @@ export default async function DashboardPage() {
   const { data: myBoxes } = await supabase
     .from('box_members').select('box_id').eq('user_id', user.id).eq('is_active', true)
   const myBoxIds = ((myBoxes ?? []) as any[]).map(m => m.box_id as string)
+  // "Tu plan" widget (bounded query, runs while the rest of the home loads).
+  const myPlanPromise = loadHomePlan(supabase, user.id, myBoxIds, todayISO())
   let athleteToday: TodayWod | null = null
   if (myBoxIds.length > 0) {
     // One WOD per box and day. With several boxes, the one I already logged wins, else the first.
@@ -210,6 +213,7 @@ export default async function DashboardPage() {
     .order('category')
     .order('name')
   const allMovements = (rawMovs ?? []) as Movement[]
+  const myPlan = await myPlanPromise
 
   return (
     <DashboardDispatcher
@@ -234,6 +238,7 @@ export default async function DashboardPage() {
       banners={banners}
       tipsData={tipsData}
       wellness={wellness}
+      myPlan={myPlan}
     />
   )
 }
