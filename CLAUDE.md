@@ -428,3 +428,10 @@ All Supabase queries, TypeScript types, and business logic live in `lib/` and pa
 - **RM save**: `LogSheet` (Un entreno por mi cuenta) also saves a `pr_records` row for 1×1–3 reps with load; success toasts only after a confirmed write.
 - **WOD**: parts by `movements[].section` ('enfoque' | 'skill' | 'wod', set in PublishWodPanel) or description headers; order Enfoque → Skill → WOD → La última vez → Tus números → Músculos → result → leaderboard. Calculator: per-side load is the main number, collars, small-plate options, no warm-up or rep suggestions. `/competitions` = editable personal tournament history.
 - Supabase file: `supabase/ACTUALIZAR_4_tienda_liga.sql` (020 + 021).
+
+### Desktop (PC, lg ≥1024px) — Dec 2026
+
+- Patterns in `docs/desktop-reference.md` (from the owner's project-management app): full width next to the sidebar (`2xl:max-w-[1600px]`), page header with actions on the right, KPI strip, 12-column board, tables with a filter row + right side panel, two-pane editors, 7-column week grids. The PHONE layout never changes: desktop code lives behind `lg:`/`xl:` (often a separate `hidden lg:block` tree next to the phone tree with `lg:hidden`).
+- Shared pieces: `components/ui/desk.tsx` (PageHeader, HeaderButton, KpiStrip, MiniGadget/MiniBars/MiniRing, Board/BoardItem + spans S/M/L/XL/F, SidePanel, FilterBar, SearchField, DataTable). Older local kits: `components/coach/desk-local.tsx`, `components/manage/desk-kit.tsx` (to merge into desk.tsx later).
+- Home boards: `WidgetBoard` is a 12-column grid on PC; each widget has a default width and "Personalizar" sets S/M/L/XL/Completo, saved as optional `span` in `profiles.dashboard_layout` (old saves still work). Banners on PC are a row of 2–3 cards. Sidebar collapses to icons at lg (`apex.sidebarRail`).
+- `Topbar`: `subtitle`, `desktopTitle`, `desktopActions` (PC only) and `pageHeader` (the page draws its own PC header, so the Topbar keeps only back/bell/avatar on lg).
