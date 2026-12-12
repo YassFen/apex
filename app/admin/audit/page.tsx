@@ -16,9 +16,9 @@ export default async function AdminAudit() {
   return (
     <>
       <PageTitle title="Auditoría" sub="Todo lo que se cambia desde este panel queda aquí: quién, qué y cuándo. No se puede editar ni borrar desde la app." />
-      <ul className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-2 lg:gap-0 lg:bg-p lg:rounded-[20px] lg:overflow-hidden">
         {rows.map(r => (
-          <li key={r.id} className="p-4 rounded-2xl bg-p flex items-start gap-3">
+          <li key={r.id} className="p-4 rounded-2xl bg-p flex items-start gap-3 lg:rounded-none lg:px-5 lg:py-3.5 lg:border-t lg:border-[var(--ln)] lg:first:border-t-0">
             <div className="min-w-0 flex-1">
               <div className="text-sm font-semibold">{ACTION[r.action] ?? r.action}</div>
               <div className="text-xs text-mu mt-0.5 break-words">

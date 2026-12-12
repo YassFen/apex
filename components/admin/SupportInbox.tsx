@@ -35,7 +35,7 @@ export function SupportInbox({ tickets, me }: { tickets: Ticket[]; me: string })
   return (
     <>
       <PageTitle title="Soporte" sub="Mensajes que las personas envían desde Ayuda o desde una pantalla que falló. Tu respuesta les llega como aviso dentro de la app." />
-      <div className="grid grid-cols-3 gap-3 mb-4">
+      <div className="grid grid-cols-3 gap-3 mb-4 lg:gap-1 lg:rounded-[20px] lg:overflow-hidden lg:[&>*]:rounded-none">
         <Stat label="Por responder" value={n('open')} tone={n('open') ? 'text-or' : 'text-gr'} />
         <Stat label="Reportes de fallas" value={bugs} tone={bugs ? 'text-rd' : undefined} hint="sin responder" />
         <Stat label="Respondidos" value={n('answered')} />
@@ -43,7 +43,7 @@ export function SupportInbox({ tickets, me }: { tickets: Ticket[]; me: string })
       <Chips label="Estado" value={tab} onChange={setTab} options={[
         { key: 'open', label: 'Por responder', count: n('open'), tone: 'text-or' }, { key: 'answered', label: 'Respondidos', count: n('answered') }, { key: 'closed', label: 'Cerrados', count: n('closed') },
       ]} />
-      <ul className="flex flex-col gap-3 mt-4">
+      <ul className="flex flex-col gap-3 mt-4 2xl:grid 2xl:grid-cols-2 2xl:items-start">
         {shown.length === 0 && <li className="p-4 rounded-2xl bg-p text-sm text-mu">{tab === 'open' ? 'Nada pendiente.' : 'Nada aquí.'}</li>}
         {shown.map(t => <TicketCard key={t.id} t={t} me={me} />)}
       </ul>

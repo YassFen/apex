@@ -22,8 +22,10 @@ export const TICKET_KINDS: { k: TicketKind; label: string; hint: string; Icon: t
   { k: 'account', label: 'Mi cuenta', hint: 'Acceso, correo, box, plan…', Icon: UserCircle },
 ]
 
-export function SupportSheet({ open, onClose, userId, boxId, initialKind = 'bug', initialMessage = '', from }: {
+export function SupportSheet({ open, onClose, userId, boxId, initialKind = 'bug', initialMessage = '', from, inline = false }: {
   open: boolean; onClose: () => void; userId: string; boxId?: string | null; initialKind?: TicketKind; initialMessage?: string; from?: string
+  /** PC: the form sits in the page instead of a modal. */
+  inline?: boolean
 }) {
   const router = useRouter()
   const { fire } = useToast()
@@ -50,8 +52,8 @@ export function SupportSheet({ open, onClose, userId, boxId, initialKind = 'bug'
     setMessage(''); onClose(); router.refresh()
   }
 
-  return (
-    <Modal open={open} onClose={onClose} title="Reportar un problema" subtitle="Lo lee el equipo de APEX. Te respondemos dentro de la app.">
+  const fieldId = inline ? 'sup-msg-inline' : 'sup-msg'
+  const form = (
       <form onSubmit={send} className="flex flex-col gap-4">
         <div className="grid grid-cols-3 gap-2">
           {TICKET_KINDS.filter(t => t.k !== 'account').map(t => (
@@ -63,8 +65,8 @@ export function SupportSheet({ open, onClose, userId, boxId, initialKind = 'bug'
           ))}
         </div>
         <div>
-          <label className={labelCls} htmlFor="sup-msg">{meta.hint}</label>
-          <textarea id="sup-msg" rows={5} maxLength={2000} required value={message} onChange={e => setMessage(e.target.value)} data-track-off
+          <label className={labelCls} htmlFor={fieldId}>{meta.hint}</label>
+          <textarea id={fieldId} rows={5} maxLength={2000} required value={message} onChange={e => setMessage(e.target.value)} data-track-off
             placeholder={kind === 'bug' ? 'Ej: al guardar mi resultado del WOD de hoy la pantalla se queda cargando.' : 'Escribe aquí…'}
             className={cn(inputBase, 'py-3 resize-none')} />
           <p className="text-xs text-fa mt-1 text-right tabular-nums">{message.length}/2000</p>
@@ -76,6 +78,21 @@ export function SupportSheet({ open, onClose, userId, boxId, initialKind = 'bug'
         </label>
         <ModalActions secondary="Cancelar" primary="Enviar" onSecondary={onClose} primaryType="submit" busy={busy} disabled={tooShort} />
       </form>
+  )
+  if (inline) {
+    return (
+      <section className="rounded-[22px] bg-p p-6 flex flex-col gap-4">
+        <div>
+          <h2 className="font-display text-xl font-bold tracking-tight">Reportar un problema</h2>
+          <p className="text-sm text-mu text-pretty">Lo lee el equipo de APEX. Te respondemos dentro de la app.</p>
+        </div>
+        {form}
+      </section>
+    )
+  }
+  return (
+    <Modal open={open} onClose={onClose} title="Reportar un problema" subtitle="Lo lee el equipo de APEX. Te respondemos dentro de la app.">
+      {form}
     </Modal>
   )
 }

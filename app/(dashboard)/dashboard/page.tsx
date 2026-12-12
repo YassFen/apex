@@ -15,7 +15,18 @@ import { toPastLifts, toPrEntries } from '@/lib/utils/load-history'
 import { loadWellness, type Wellness } from '@/components/wellness/data'
 import type { TipsData } from '@/components/athlete/AthleteDashboard'
 import { loadHomePlan } from '@/components/store/data'
-import type { Profile, Box, Movement } from '@/lib/types/database'
+import type { Profile, Box, Movement, ClassSlot, ClassOverride, ClassBooking } from '@/lib/types/database'
+import { buildSessions, hasStarted, nowHM, weekStart } from '@/lib/utils/schedule'
+import type { CoachTodayWod, LiveResult, TodayClass } from '@/components/coach/CoachDashboard'
+import type { WodMove } from '@/components/athlete/AthleteDashboard'
+
+/** daily_wods.movements (jsonb) → name / reps / load lines for the home cards. */
+function wodMovements(raw: unknown): WodMove[] {
+  if (!Array.isArray(raw)) return []
+  return (raw as any[]).filter(m => m && m.name).slice(0, 12).map(m => ({
+    name: String(m.name), reps: m.reps ? String(m.reps) : '', weight: m.weight ? String(m.weight) : '',
+  }))
+}
 
 export default async function DashboardPage() {
   const supabase = await createClient()
@@ -29,8 +40,11 @@ export default async function DashboardPage() {
   // Fetch coach box + stats
   let coachBox: Box | null = null
   let athleteCount = 0
-  let todayWod: { id: string; title: string; type: string } | null = null
+  let todayWod: CoachTodayWod | null = null
   let todayResults = 0
+  let liveResults: LiveResult[] = []
+  let todayClasses: TodayClass[] = []
+  let weekAttendance: number | null = null
   let recentMembers: { id: string; name: string; avatar: string | null; joinedAt: string }[] = []
   let coachActivity: CoachActivity = { days: [], inactive: [] }
   let wellness: Wellness | null = null
@@ -52,12 +66,27 @@ export default async function DashboardPage() {
       // Today's WOD, the roster, and the last 30 days of results for activity + retention.
       const today = todayISO()
       const since30 = addDaysISO(today, -30)
-      const [wodsRes, { data: members }] = await Promise.all([
-        supabase.from('daily_wods').select('id, title, type, scheduled_for')
+      const wkStart = weekStart(today)
+      const [wodsRes, { data: members }, slotsRes, ovRes, bkRes] = await Promise.all([
+        supabase.from('daily_wods').select('id, title, type, scheduled_for, movements')
           .eq('box_id', coachBox.id).eq('is_live', true).gte('scheduled_for', since30).lte('scheduled_for', today),
         supabase.from('box_members').select('user_id, joined_at, profiles(full_name, avatar_url)')
           .eq('box_id', coachBox.id).eq('is_active', true).neq('user_id', user.id).order('joined_at', { ascending: false }),
+        // This week's classes (today's list + weekly attendance). Missing tables just hide them.
+        supabase.from('class_slots').select('*').eq('box_id', coachBox.id),
+        supabase.from('class_overrides').select('*').eq('box_id', coachBox.id).gte('class_date', wkStart).lte('class_date', today),
+        supabase.from('class_bookings').select('slot_id, class_date, status').eq('box_id', coachBox.id).gte('class_date', wkStart).lte('class_date', today).neq('status', 'cancelled').limit(5000),
       ])
+      if (!slotsRes.error && !bkRes.error) {
+        const sessions = buildSessions((slotsRes.data ?? []) as ClassSlot[], (ovRes.error ? [] : ovRes.data ?? []) as ClassOverride[],
+          (bkRes.data ?? []) as Pick<ClassBooking, 'slot_id' | 'class_date' | 'status'>[], wkStart, today, today)
+        const now = nowHM()
+        todayClasses = sessions.filter(s => s.date === today).sort((a, b) => a.time.localeCompare(b.time)).map(s => ({
+          key: s.key, time: s.time, name: s.name, booked: s.booked, capacity: s.capacity, waitlist: s.waitlist,
+          cancelled: s.cancelled, started: hasStarted(s, today, now), mine: s.coachId === user.id,
+        }))
+        weekAttendance = sessions.filter(s => !s.cancelled && hasStarted(s, today, now)).reduce((n, s) => n + s.attended, 0)
+      }
       const allMembers = ((members ?? []) as any[]).map(m => ({
         id: m.user_id as string, name: (m.profiles?.full_name as string) ?? 'Atleta', avatar: (m.profiles?.avatar_url as string) ?? null, joinedAt: m.joined_at as string,
       }))
@@ -71,8 +100,17 @@ export default async function DashboardPage() {
       const dayOf = new Map(wodList.map(w => [w.id, w.scheduled_for as string]))
 
       const first = wodList.find(w => w.scheduled_for === today)
-      todayWod = first ? { id: first.id, title: first.title, type: first.type } : null
+      todayWod = first ? { id: first.id, title: first.title, type: first.type, movements: wodMovements(first.movements) } : null
       todayResults = first ? new Set(results.filter(r => r.daily_wod_id === first.id).map(r => r.user_id)).size : 0
+      if (first) {
+        // Latest results of today's WOD for the "En vivo" module (names only; ranking stays in /coach/wod-live).
+        const { data: live } = await supabase.from('wod_results').select('user_id, result_value, rx_level, recorded_at, profiles(full_name, avatar_url)')
+          .eq('daily_wod_id', first.id).order('recorded_at', { ascending: false }).limit(8)
+        liveResults = ((live ?? []) as any[]).map(r => ({
+          id: String(r.user_id), name: (r.profiles?.full_name as string) ?? 'Atleta', avatar: (r.profiles?.avatar_url as string) ?? null,
+          result: String(r.result_value ?? ''), rx: String(r.rx_level ?? ''), at: String(r.recorded_at ?? ''),
+        }))
+      }
 
       // Athletes per day, last 14 days.
       coachActivity.days = Array.from({ length: 14 }, (_, k) => {
@@ -107,7 +145,7 @@ export default async function DashboardPage() {
   let athleteToday: TodayWod | null = null
   if (myBoxIds.length > 0) {
     // One WOD per box and day. With several boxes, the one I already logged wins, else the first.
-    const { data: ws } = await supabase.from('daily_wods').select('id, box_id, title, type, duration_mins')
+    const { data: ws } = await supabase.from('daily_wods').select('id, box_id, title, type, duration_mins, movements')
       .in('box_id', myBoxIds).eq('scheduled_for', todayISO()).eq('is_live', true).limit(20)
     const list = (ws ?? []) as any[]
     const { data: mineToday } = list.length
@@ -117,7 +155,7 @@ export default async function DashboardPage() {
     const w = list.find(x => mine.some(r => r.daily_wod_id === x.id)) ?? list[0]
     if (w) {
       athleteToday = {
-        title: w.title, type: w.type, durationMins: w.duration_mins,
+        title: w.title, type: w.type, durationMins: w.duration_mins, movements: wodMovements(w.movements),
         myResult: mine.find(r => r.daily_wod_id === w.id)?.result_value ?? null, boxId: w.box_id,
       }
     }
@@ -214,6 +252,10 @@ export default async function DashboardPage() {
     .order('name')
   const allMovements = (rawMovs ?? []) as Movement[]
   const myPlan = await myPlanPromise
+  // XP of the week + total (league), for the KPI strip and the league gadget. Hidden if progress isn't there.
+  const { data: prog, error: progErr } = await supabase.rpc('my_progress')
+  const xp = progErr || !prog || typeof prog !== 'object' ? null
+    : { week: Number((prog as any).week) || 0, total: Number((prog as any).total) || 0 }
 
   return (
     <DashboardDispatcher
@@ -224,6 +266,10 @@ export default async function DashboardPage() {
       athleteCount={athleteCount}
       todayWod={todayWod}
       todayResults={todayResults}
+      liveResults={liveResults}
+      todayClasses={todayClasses}
+      weekAttendance={weekAttendance}
+      xp={xp}
       recentMembers={recentMembers}
       athleteToday={athleteToday}
       hasBox={myBoxIds.length > 0}

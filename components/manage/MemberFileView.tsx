@@ -1,6 +1,8 @@
 'use client'
 import { useMemo, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { DeskAction, DeskHeader, deskPage } from '@/components/manage/desk-kit'
 import { Topbar } from '@/components/layout/Topbar'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
@@ -26,15 +28,17 @@ const ROLE_REASONS: Record<string, string> = {
   not_member: 'Esta persona está dada de baja. Reactiva su cuenta antes de cambiarle el rol.',
 }
 
-export function MemberFileView({ profile, box, person, me, today, days, memberships, events, plans, file, missing }: {
+export function MemberFileView({ profile, box, person, me, today, days, memberships, events, plans, file, missing, initialSheet = null }: {
   profile: Profile; box: Box; person: Person; me: string; today: string; days: string[]
   memberships: Membership[]; events: MembershipEvent[]; plans: MembershipPlan[]; file: MemberFile | null; missing: boolean
+  /** Opened from the quick actions of the people table (?do=assign|freeze). */
+  initialSheet?: 'assign' | 'freeze' | null
 }) {
   const router = useRouter()
   const { fire } = useToast()
   const supabase = createClient()
   const [busy, setBusy] = useState(false)
-  const [sheet, setSheet] = useState<null | 'assign' | 'freeze' | 'adjust'>(null)
+  const [sheet, setSheet] = useState<null | 'assign' | 'freeze' | 'adjust'>(missing ? null : initialSheet)
   const [confirm, setConfirm] = useState<null | 'cancel' | 'deactivate'>(null)
 
   const m = currentMembership(memberships, today)
@@ -113,13 +117,8 @@ export function MemberFileView({ profile, box, person, me, today, days, membersh
 
   const phone = file?.phone?.replace(/[^\d+]/g, '') ?? ''
 
-  return (
+  const identityEl = (
     <>
-      <Topbar title="Ficha" profile={profile} backHref={`/manage/members?box=${box.id}`} />
-      <div className="p-4 lg:p-6 grid grid-cols-1 gap-4 max-w-3xl w-full">
-        {missing && <MigrationNotice />}
-
-        {/* Identity */}
         <Card className="flex items-center gap-4">
           <Avatar name={person.name} src={person.avatar} size={64} />
           <div className="min-w-0 flex-1">
@@ -138,8 +137,10 @@ export function MemberFileView({ profile, box, person, me, today, days, membersh
           {phone && <a href={`tel:${phone}`} className="h-10 px-4 rounded-full bg-p text-sm font-semibold inline-flex items-center gap-2"><Phone size={16} /> Llamar</a>}
           {phone && <a href={`https://wa.me/${phone.replace('+', '')}`} target="_blank" rel="noreferrer" className="h-10 px-4 rounded-full bg-p text-sm font-semibold inline-flex items-center gap-2"><WhatsappLogo size={16} /> WhatsApp</a>}
         </div>
-
-        {/* Plan */}
+    </>
+  )
+  const planEl = (
+    <>
         <Card className="flex flex-col gap-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -183,14 +184,20 @@ export function MemberFileView({ profile, box, person, me, today, days, membersh
             {target && <Button size="sm" variant="danger" onClick={() => setConfirm('cancel')}>Cancelar plan</Button>}
           </div>
         </Card>
-
-        {/* Attendance */}
+    </>
+  )
+  const statsEl = (
+    <>
         <div className="grid grid-cols-3 gap-3">
           <Stat label="Asistencias este mes" value={thisMonth} hint={`${prevMonth} el mes anterior`} />
           <Stat label="Última clase" value={last ? (daysBetween(last, today) === 0 ? 'Hoy' : `${daysBetween(last, today)} d`) : '—'} hint={last ? fmt(last) : 'Aún no viene'}
             tone={last && daysBetween(last, today) >= GAP_DAYS ? 'text-or' : undefined} />
           <Stat label="Clases disponibles" value={left ?? (m ? '∞' : '—')} hint={m?.kind === 'classes' ? 'del plan actual' : m ? 'Plan ilimitado' : 'Sin plan'} />
         </div>
+    </>
+  )
+  const monthsEl = (
+    <>
         <Card>
           <div className="text-xs font-semibold text-mu mb-3">Asistencia por mes</div>
           <div className="flex items-end gap-2 h-28" role="img" aria-label={`Asistencia de los últimos 6 meses: ${months.map(x => `${x.label} ${x.n}`).join(', ')}`}>
@@ -203,10 +210,15 @@ export function MemberFileView({ profile, box, person, me, today, days, membersh
             ))}
           </div>
         </Card>
-
+    </>
+  )
+  const contactEl = (
+    <>
         <ContactCard box={box} person={person} file={file} disabled={missing} onSaved={() => { fire('Ficha guardada', 'ok'); router.refresh() }} />
-
-        {/* Plan history */}
+    </>
+  )
+  const historyEl = (
+    <>
         <SectionTitle>Movimientos del plan</SectionTitle>
         {events.length === 0 ? <p className="text-sm text-mu">Sin movimientos todavía.</p> : (
           <ul className="flex flex-col gap-2">
@@ -225,7 +237,10 @@ export function MemberFileView({ profile, box, person, me, today, days, membersh
             ))}
           </ul>
         )}
-
+    </>
+  )
+  const gapsEl = (
+    <>
         <SectionTitle>Historial de inactividad</SectionTitle>
         {gaps.length === 0 ? <p className="text-sm text-mu">Sin periodos de {GAP_DAYS} días o más sin venir en los últimos 6 meses.</p> : (
           <ul className="flex flex-col gap-2">
@@ -237,8 +252,10 @@ export function MemberFileView({ profile, box, person, me, today, days, membersh
             ))}
           </ul>
         )}
-
-        {/* Account */}
+    </>
+  )
+  const accountEl = (
+    <>
         <SectionTitle>Cuenta en el box</SectionTitle>
         <Card className="flex flex-col gap-4">
           <div>
@@ -256,6 +273,51 @@ export function MemberFileView({ profile, box, person, me, today, days, membersh
               : <Button variant="secondary" onClick={() => setActive(true)} disabled={busy}>Reactivar cuenta</Button>
           )}
         </Card>
+    </>
+  )
+  return (
+    <>
+      <Topbar title="Ficha" profile={profile} backHref={`/manage/members?box=${box.id}`} />
+
+      {/* Desktop: the file in columns */}
+      <div className={deskPage}>
+        <DeskHeader eyebrow={<Link href={`/manage/members?box=${box.id}`} className="hover:text-t">Personas · {box.name}</Link>} title="Ficha"
+          sub="Contacto, plan, asistencia e historial. Solo la ve la administración."
+          actions={<>
+            {target && <DeskAction onClick={() => setConfirm('cancel')}>Cancelar plan</DeskAction>}
+            <DeskAction tone="primary" icon={<ArrowsClockwise size={16} aria-hidden />} onClick={() => setSheet('assign')} disabled={missing}>{m ? 'Renovar o cambiar' : 'Asignar plan'}</DeskAction>
+          </>} />
+        {missing && <MigrationNotice />}
+        <div className="grid grid-cols-12 gap-3.5 items-start">
+          <div className="col-span-5 xl:col-span-4 flex flex-col gap-3.5 min-w-0">{identityEl}{contactEl}<div className="flex flex-col gap-3">{accountEl}</div></div>
+          <div className="col-span-7 xl:col-span-5 flex flex-col gap-3.5 min-w-0">{planEl}{statsEl}{monthsEl}</div>
+          <div className="col-span-12 xl:col-span-3 flex flex-col gap-3 min-w-0">{historyEl}{gapsEl}</div>
+        </div>
+      </div>
+
+      {/* Phones */}
+      <div className="p-4 lg:p-6 grid grid-cols-1 gap-4 max-w-3xl w-full lg:hidden">
+        {missing && <MigrationNotice />}
+
+        {/* Identity */}
+        {identityEl}
+
+        {/* Plan */}
+        {planEl}
+
+        {/* Attendance */}
+        {statsEl}
+        {monthsEl}
+
+        {contactEl}
+
+        {/* Plan history */}
+        {historyEl}
+
+        {gapsEl}
+
+        {/* Account */}
+        {accountEl}
       </div>
 
       {sheet === 'assign' && <AssignSheet open onClose={() => setSheet(null)} plans={plans} today={today} current={next ?? m} busy={busy}

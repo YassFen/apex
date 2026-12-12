@@ -3,6 +3,7 @@ import { requirePlatformAdmin } from '@/lib/utils/platform'
 import { PageTitle } from '@/components/admin/AdminChrome'
 import { Badge } from '@/components/ui/Badge'
 import { Stat } from '@/components/manage/ui'
+import { BoxesTable, type BoxRow } from '@/components/admin/BoxesTable'
 import { formatDateOnly, toDateInput } from '@/lib/utils/dates'
 import type { Box } from '@/lib/types/database'
 
@@ -10,7 +11,7 @@ const PLAN_COLOR = { free: 'neutral', pro: 'lime', enterprise: 'purple' } as con
 const PLAN_NAME: Record<string, string> = { free: 'Gratis', pro: 'Pro', enterprise: 'Empresa' }
 
 export default async function AdminBoxes() {
-  const { supabase } = await requirePlatformAdmin()
+  const { supabase, userId } = await requirePlatformAdmin()
   const [{ data: rawBoxes }, { data: rawMembers }] = await Promise.all([
     supabase.from('boxes').select('*').order('created_at', { ascending: false }),
     supabase.from('box_members').select('box_id, role, is_active'),
@@ -26,16 +27,22 @@ export default async function AdminBoxes() {
     count.set(m.box_id, c)
   }
   const paying = boxes.filter(b => b.plan !== 'free').length
+  const rows: BoxRow[] = boxes.map(b => {
+    const c = count.get(b.id) ?? { athletes: 0, coaches: 0 }
+    const o = ownerOf(b.owner_id)
+    return { id: b.id, name: b.name, plan: b.plan, place: [b.city, b.country].filter(Boolean).join(', '), owner: o?.full_name ?? '—', ownerEmail: o?.email ?? '', createdAt: b.created_at, athletes: c.athletes, coaches: c.coaches }
+  })
 
   return (
     <>
       <PageTitle title="Boxes" sub="Todos los boxes de la aplicación, con sus coaches y atletas." />
-      <div className="grid grid-cols-3 gap-3 mb-4">
+      <div className="grid grid-cols-3 gap-3 mb-4 lg:gap-1 lg:rounded-[20px] lg:overflow-hidden lg:[&>*]:rounded-none">
         <Stat label="Boxes" value={boxes.length} />
         <Stat label="Con plan de pago" value={paying} />
         <Stat label="Atletas por box" value={boxes.length ? Math.round([...count.values()].reduce((a, c) => a + c.athletes, 0) / boxes.length) : 0} hint="promedio" />
       </div>
-      <ul className="flex flex-col gap-2">
+      <BoxesTable rows={rows} me={userId} />
+      <ul className="flex flex-col gap-2 lg:hidden">
         {boxes.map(b => {
           const c = count.get(b.id) ?? { athletes: 0, coaches: 0 }
           const o = ownerOf(b.owner_id)

@@ -19,6 +19,7 @@ import { WEEKDAYS, WEEK_ORDER, hhmm } from '@/lib/utils/schedule'
 import { friendlyError } from '@/lib/utils/errors'
 import { cn } from '@/lib/utils/cn'
 import type { Profile, Announcement, ClassSlot } from '@/lib/types/database'
+import { DESK_BODY, SidePanel, KpiStrip, useIsDesktop } from '@/components/coach/desk-local'
 
 type BoxRole = { id: string; name: string; role: 'athlete' | 'coach' | 'admin' }
 type Draft = { boxId: string; title: string; body: string; parentId: string | null; audience?: Announcement['audience'] }
@@ -40,6 +41,10 @@ export function AnnouncementsView({ profile, me, today, boxes, items, slots, rea
   const live = items.filter(a => isLive(a, today))
   const upcoming = items.filter(a => a.starts_on > today)
   const past = items.filter(a => !!a.ends_on && a.ends_on < today)
+  // PC: list on the left, the composer in a panel on the right.
+  const isDesk = useIsDesktop()
+  const unread = live.filter(a => a.author_id !== me && !myReads.includes(a.id)).length
+  const newDraft = () => setDraft({ boxId: staffBoxes[0].id, title: '', body: '', parentId: null })
 
   async function remove() {
     if (!removing) return
@@ -92,13 +97,22 @@ export function AnnouncementsView({ profile, me, today, boxes, items, slots, rea
   return (
     <>
       <Topbar title="Comunicados" profile={profile} backHref={null} actions={staffBoxes.length > 0 ? (
-        <button type="button" disabled={missing} onClick={() => setDraft({ boxId: staffBoxes[0].id, title: '', body: '', parentId: null })} aria-label="Nuevo aviso"
+        <button type="button" disabled={missing} onClick={newDraft} aria-label="Nuevo aviso"
           className="inline-flex items-center gap-1.5 h-10 px-3 sm:px-4 rounded-full bg-ac text-onac text-sm font-bold disabled:opacity-40">
           <Plus size={16} weight="bold" aria-hidden /><span className="hidden sm:inline">Nuevo aviso</span>
         </button>
       ) : undefined} />
-      <div className="p-4 lg:p-6 grid grid-cols-1 gap-4 max-w-2xl w-full">
+      <div className={cn('p-4 lg:p-6 grid grid-cols-1 gap-4 max-w-2xl w-full lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_460px] lg:items-start lg:gap-6', DESK_BODY)}>
+       <div className="contents lg:flex lg:flex-col lg:gap-4 lg:min-w-0">
         {missing && <MigrationNotice />}
+        {items.length > 0 && (
+          <KpiStrip className="hidden lg:grid" items={[
+            { label: 'Vigentes', value: live.length },
+            { label: 'Sin leer', value: unread, tone: unread ? 'text-ac' : undefined },
+            { label: 'Urgentes', value: live.filter(a => a.urgent).length, tone: live.some(a => a.urgent) ? 'text-rd' : undefined },
+            { label: 'Programados', value: upcoming.length },
+          ]} />
+        )}
         {items.length === 0 ? (
           <Empty icon={<Megaphone size={26} />} title="Sin avisos por ahora"
             body={staffBoxes.length ? 'Escribe a los coaches o a todo el box. Los urgentes quedan fijos arriba de la app hasta que terminan.' : 'Cuando tu box publique un aviso, lo verás aquí y te saltará al abrir la app.'} />
@@ -109,15 +123,32 @@ export function AnnouncementsView({ profile, me, today, boxes, items, slots, rea
             {past.length > 0 && <><SectionTitle>Anteriores</SectionTitle><ul className="flex flex-col gap-3 opacity-70">{past.map(card)}</ul></>}
           </>
         )}
+       </div>
+
+        {/* ── PC: composer on the right ── */}
+        <div className="hidden lg:block">
+          {isDesk && draft ? (
+            <Composer key={draft.parentId ?? 'new'} draft={draft} me={me} today={today} boxes={staffBoxes} slots={slots} onClose={() => setDraft(null)} inline />
+          ) : staffBoxes.length > 0 ? (
+            <div className="bg-p rounded-[20px] p-5 sticky top-[84px] flex flex-col gap-3 items-start">
+              <span className="size-11 rounded-2xl bg-p2 grid place-items-center text-mu"><Megaphone size={22} aria-hidden /></span>
+              <h3 className="text-[20px] font-semibold leading-tight tracking-tight">Escribe un aviso</h3>
+              <p className="text-sm text-mu text-pretty">Los urgentes quedan fijos en rojo arriba de la app hasta su fecha de término. Para pasar un aviso de la administración a tus atletas, usa «Avisar a los atletas» en la lista.</p>
+              <Button disabled={missing} onClick={newDraft}><Plus size={16} weight="bold" /> Nuevo aviso</Button>
+            </div>
+          ) : (
+            <div className="bg-p rounded-[20px] p-5 sticky top-[84px] text-sm text-mu text-pretty">Aquí ves los avisos de tu box. Los urgentes te saltan al abrir la app.</div>
+          )}
+        </div>
       </div>
 
-      {draft && <Composer key={draft.parentId ?? 'new'} draft={draft} me={me} today={today} boxes={staffBoxes} slots={slots} onClose={() => setDraft(null)} />}
+      {draft && !isDesk && <Composer key={draft.parentId ?? 'new'} draft={draft} me={me} today={today} boxes={staffBoxes} slots={slots} onClose={() => setDraft(null)} />}
       <ConfirmDialog open={!!removing} onClose={() => setRemoving(null)} onConfirm={remove} busy={busy} danger title="¿Eliminar este aviso?" body="Deja de verse para todos." confirmLabel="Eliminar" />
     </>
   )
 }
 
-function Composer({ draft, me, today, boxes, slots, onClose }: { draft: Draft; me: string; today: string; boxes: BoxRole[]; slots: ClassSlot[]; onClose: () => void }) {
+function Composer({ draft, me, today, boxes, slots, onClose, inline }: { draft: Draft; me: string; today: string; boxes: BoxRole[]; slots: ClassSlot[]; onClose: () => void; inline?: boolean }) {
   const router = useRouter()
   const { fire } = useToast()
   const [boxId, setBoxId] = useState(draft.boxId)
@@ -149,9 +180,9 @@ function Composer({ draft, me, today, boxes, slots, onClose }: { draft: Draft; m
     fire('Aviso publicado', 'ok'); onClose(); router.refresh()
   }
 
-  return (
-    <Modal open onClose={onClose} title={draft.parentId ? 'Avisar a los atletas' : 'Nuevo aviso'}
-      subtitle={draft.parentId ? 'Ajusta el texto y elige a quiénes les llega.' : admin ? 'A los coaches les salta al abrir la app; ellos deciden cómo pasarlo a sus atletas.' : 'Les salta a los atletas al abrir la app.'}>
+  const heading = draft.parentId ? 'Avisar a los atletas' : 'Nuevo aviso'
+  const sub = draft.parentId ? 'Ajusta el texto y elige a quiénes les llega.' : admin ? 'A los coaches les salta al abrir la app; ellos deciden cómo pasarlo a sus atletas.' : 'Les salta a los atletas al abrir la app.'
+  const form = (
       <form onSubmit={save} className="flex flex-col gap-4">
         {boxes.length > 1 && !draft.parentId && (
           <div>
@@ -200,6 +231,8 @@ function Composer({ draft, me, today, boxes, slots, onClose }: { draft: Draft; m
         </label>
         <ModalActions secondary="Cancelar" primary="Publicar" onSecondary={onClose} primaryType="submit" busy={busy} disabled={!title.trim()} />
       </form>
-    </Modal>
   )
+  return inline
+    ? <SidePanel title={heading} sub={sub} onClose={onClose}>{form}</SidePanel>
+    : <Modal open onClose={onClose} title={heading} subtitle={sub}>{form}</Modal>
 }

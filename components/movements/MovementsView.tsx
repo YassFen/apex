@@ -1,5 +1,5 @@
 'use client'
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import { motion } from 'motion/react'
 import {
@@ -40,6 +40,15 @@ function Thumb({ m, className }: { m: Movement; className?: string }) {
   )
 }
 
+/** True from 1024 px up (the PC layout), where the detail opens in a side panel instead of a sheet. */
+function useIsDesktop() {
+  return useSyncExternalStore(
+    cb => { const mq = window.matchMedia('(min-width: 1024px)'); mq.addEventListener('change', cb); return () => mq.removeEventListener('change', cb) },
+    () => window.matchMedia('(min-width: 1024px)').matches,
+    () => false,
+  )
+}
+
 /** Exercise library: every movement with how it's done, muscles, video and your records. Coaches add their own. */
 export function MovementsView({ profile, movements, records, coachBoxes }: {
   profile: Profile; movements: Movement[]; records: Record<string, { metric: string; valueLb: number }[]>
@@ -49,6 +58,7 @@ export function MovementsView({ profile, movements, records, coachBoxes }: {
   const [cat, setCat] = useState<(typeof CATS)[number]['key']>('all')
   const [open, setOpen] = useState<Movement | null>(null)
   const [creating, setCreating] = useState(false)
+  const desktop = useIsDesktop()
 
   const list = useMemo(() => {
     const query = q.trim().toLowerCase()
@@ -61,7 +71,7 @@ export function MovementsView({ profile, movements, records, coachBoxes }: {
   return (
     <>
       <Topbar title="Ejercicios" profile={profile} />
-      <div className="p-4 lg:p-6 flex flex-col gap-4 max-w-3xl w-full mx-auto pb-28">
+      <div className="p-4 lg:p-6 lg:px-8 xl:px-10 flex flex-col gap-4 max-w-3xl lg:max-w-none 2xl:max-w-[1600px] w-full mx-auto pb-28">
         <label className="relative block">
           <MagnifyingGlass size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-fa" aria-hidden />
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar ejercicio" aria-label="Buscar ejercicio"
@@ -78,14 +88,16 @@ export function MovementsView({ profile, movements, records, coachBoxes }: {
           ))}
         </div>
 
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px] lg:gap-6 lg:items-start flex flex-col gap-4">
+        <div className="flex flex-col gap-4 min-w-0">
         <div className="text-xs text-mu font-semibold px-1">{list.length} ejercicios</div>
-        <ul className="flex flex-col gap-2.5 stagger">
+        <ul className="flex flex-col gap-2.5 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3 stagger">
           {list.map(m => {
             const g = guideFor(m.name, m.category)
             return (
               <li key={m.id}>
                 <button type="button" onClick={() => setOpen(m)}
-                  className="tap-card w-full flex items-stretch rounded-[20px] bg-p overflow-hidden text-left">
+                  className={cn('tap-card w-full flex items-stretch rounded-[20px] bg-p overflow-hidden text-left', desktop && open?.id === m.id && 'ring-2 ring-ac/60')}>
                   <span className="flex-1 min-w-0 p-4">
                     <span className="block font-display text-xl font-bold tracking-tight truncate">{m.name}</span>
                     <span className="block text-mu text-sm leading-snug mt-0.5">
@@ -102,6 +114,20 @@ export function MovementsView({ profile, movements, records, coachBoxes }: {
             )
           })}
         </ul>
+        </div>
+        <aside className="hidden lg:block lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto rounded-[22px] bg-p p-5" aria-label="Detalle del ejercicio">
+          {open ? (
+            <>
+              <div className="text-xs text-mu font-semibold">{CAT_LABEL[open.category] ?? 'Ejercicio'}</div>
+              <h2 className="font-display text-2xl font-bold tracking-tight mb-4">{open.name}</h2>
+              <MovementBody key={open.id} m={open} onClose={() => setOpen(null)} records={records[open.name] ?? []} unit={profile.preferred_unit}
+                canEditPhoto={!!open.box_id && coachBoxes.some(b => b.id === open.box_id)} />
+            </>
+          ) : (
+            <p className="text-sm text-mu text-pretty py-10 text-center">Elige un ejercicio para ver cómo se hace, los músculos que trabaja y tus récords.</p>
+          )}
+        </aside>
+        </div>
       </div>
 
       {coachBoxes.length > 0 && (
@@ -114,7 +140,7 @@ export function MovementsView({ profile, movements, records, coachBoxes }: {
         </div>
       )}
 
-      <MovementDetail movement={open} onClose={() => setOpen(null)} records={open ? records[open.name] ?? [] : []} unit={profile.preferred_unit}
+      <MovementDetail movement={desktop ? null : open} onClose={() => setOpen(null)} records={open ? records[open.name] ?? [] : []} unit={profile.preferred_unit}
         canEditPhoto={!!open?.box_id && coachBoxes.some(b => b.id === open.box_id)} />
       <CreateMovement open={creating} onClose={() => setCreating(false)} boxes={coachBoxes} userId={profile.id} />
     </>
@@ -124,15 +150,25 @@ export function MovementsView({ profile, movements, records, coachBoxes }: {
 export function MovementDetail({ movement: m, onClose, records, unit, canEditPhoto = false }: {
   movement: Movement | null; onClose: () => void; records: { metric: string; valueLb: number }[]; unit: 'kg' | 'lb'; canEditPhoto?: boolean
 }) {
+  if (!m) return <Modal open={false} onClose={onClose}>{null}</Modal>
+  return (
+    <Modal open onClose={onClose} eyebrow={CAT_LABEL[m.category] ?? 'Ejercicio'} title={m.name}>
+      <MovementBody m={m} onClose={onClose} records={records} unit={unit} canEditPhoto={canEditPhoto} />
+    </Modal>
+  )
+}
+
+function MovementBody({ m, onClose, records, unit, canEditPhoto = false }: {
+  m: Movement; onClose: () => void; records: { metric: string; valueLb: number }[]; unit: 'kg' | 'lb'; canEditPhoto?: boolean
+}) {
   const router = useRouter()
   const { fire } = useToast()
   const fileRef = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
-  if (!m) return <Modal open={false} onClose={onClose}>{null}</Modal>
 
   async function changePhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
-    if (!file || !m?.box_id) return
+    if (!file || !m.box_id) return
     setUploading(true)
     try {
       const supabase = createClient()
@@ -153,7 +189,6 @@ export function MovementDetail({ movement: m, onClose, records, unit, canEditPho
     : unit === 'kg' ? `${Math.round(r.valueLb * 0.453592)} kg` : `${Math.round(r.valueLb)} lb`
 
   return (
-    <Modal open onClose={onClose} eyebrow={CAT_LABEL[m.category] ?? 'Ejercicio'} title={m.name}>
       <div className="flex flex-col gap-5">
         {embed ? (
           <div className="aspect-video rounded-[20px] overflow-hidden bg-p2">
@@ -211,7 +246,6 @@ export function MovementDetail({ movement: m, onClose, records, unit, canEditPho
           <YoutubeLogo size={20} weight="fill" className="text-rd" /> {m.video_url ? 'Ver video' : 'Buscar video de la técnica'}
         </a>
       </div>
-    </Modal>
   )
 }
 

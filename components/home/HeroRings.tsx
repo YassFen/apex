@@ -110,7 +110,11 @@ function TileIcon({ tile, className }: { tile: Tile; className?: string }) {
 
 /* ── The hero ─────────────────────────────────────────────────────────────── */
 
-export function HeroRings({ data, onLog, onGenerate }: { data: HeroData; onLog: () => void; onGenerate: () => void }) {
+/**
+ * `desk` (PC only): 'wide' puts the dial and the list of tiles side by side, 'narrow' stacks them.
+ * On PC the Registrar / Generar WOD buttons live in the page header, so they are hidden here.
+ */
+export function HeroRings({ data, onLog, onGenerate, desk = 'wide' }: { data: HeroData; onLog: () => void; onGenerate: () => void; desk?: 'wide' | 'narrow' }) {
   const tiles = useMemo(() => allTiles(data), [data])
   const [chosen, setChosen] = useState<string[]>(DEFAULT_TILES)
   const [editing, setEditing] = useState(false)
@@ -137,7 +141,9 @@ export function HeroRings({ data, onLog, onGenerate }: { data: HeroData; onLog: 
   const lit = Math.round(fill * TICKS)
 
   return (
-    <section data-tour="hero" className="relative px-0 pt-2 pb-5" aria-label="Tu estado">
+    <section data-tour="hero" aria-label="Tu estado"
+      className={cn('relative px-0 pt-2 pb-5 lg:isolate lg:overflow-hidden lg:rounded-[24px] lg:bg-p lg:p-5 lg:pt-12 lg:grid lg:items-center lg:gap-x-6 lg:gap-y-2',
+        desk === 'wide' ? 'lg:grid-cols-[auto_minmax(0,1fr)]' : 'lg:grid-cols-1 lg:justify-items-center')}>
       {/* Background wash follows the tile's tone */}
       <AnimatePresence initial={false}>
         <motion.div key={page.glow} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.6 }}
@@ -146,11 +152,11 @@ export function HeroRings({ data, onLog, onGenerate }: { data: HeroData; onLog: 
       </AnimatePresence>
 
       <button type="button" onClick={() => setEditing(true)} aria-label="Elegir qué mostrar"
-        className="absolute top-1 right-0 z-10 h-9 px-3 rounded-full bg-p text-sm font-medium flex items-center gap-1.5 active:scale-95 transition">
+        className="absolute top-1 right-0 lg:top-3 lg:right-3 z-10 h-9 px-3 rounded-full bg-p lg:bg-p2 text-sm font-medium flex items-center gap-1.5 active:scale-95 transition">
         <PencilSimple size={15} /> Editar
       </button>
 
-      <motion.div className="relative mx-auto size-[264px] touch-pan-y cursor-grab active:cursor-grabbing"
+      <motion.div className="relative mx-auto size-[264px] lg:size-[224px] lg:mb-8 lg:col-start-1 lg:row-start-1 touch-pan-y cursor-grab active:cursor-grabbing"
         drag="x" dragConstraints={{ left: 0, right: 0 }} dragElastic={0.25}
         onDragEnd={(_, info) => { if (info.offset.x < -50) go(1); else if (info.offset.x > 50) go(-1) }}>
         <svg viewBox="0 0 220 220" className="absolute inset-0 w-full h-full" aria-hidden>
@@ -203,7 +209,7 @@ export function HeroRings({ data, onLog, onGenerate }: { data: HeroData; onLog: 
         </AnimatePresence>
       </motion.div>
 
-      <div className="flex justify-center gap-1.5 mt-11 mb-5" role="tablist" aria-label="Indicadores">
+      <div className="flex justify-center gap-1.5 mt-11 mb-5 lg:hidden" role="tablist" aria-label="Indicadores">
         {shown.map((p, k) => (
           <button key={p.id} type="button" role="tab" aria-selected={k === i} aria-label={p.title}
             onClick={() => { setDir(k > i ? 1 : -1); setI(k) }}
@@ -211,7 +217,7 @@ export function HeroRings({ data, onLog, onGenerate }: { data: HeroData; onLog: 
         ))}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 max-w-md mx-auto">
+      <div className="grid grid-cols-2 gap-3 max-w-md mx-auto lg:hidden">
         <motion.button type="button" whileTap={{ scale: 0.96 }} onClick={onLog}
           className="h-[52px] rounded-2xl bg-t text-bg font-semibold flex items-center justify-center gap-2">
           <Plus size={18} weight="bold" aria-hidden /> Registrar
@@ -221,6 +227,23 @@ export function HeroRings({ data, onLog, onGenerate }: { data: HeroData; onLog: 
           <Sparkle size={18} weight="fill" aria-hidden /> Generar WOD
         </motion.button>
       </div>
+
+      {/* PC: every chosen tile as a row; click to show it in the dial */}
+      <ul className={cn('hidden lg:flex flex-col gap-1 min-w-0 w-full', desk === 'wide' ? 'lg:col-start-2 lg:row-start-1' : 'lg:col-start-1 lg:row-start-2')} aria-label="Fichas">
+        {shown.map((t, k) => (
+          <li key={t.id}>
+            <button type="button" onClick={() => { setDir(k > i ? 1 : -1); setI(k) }} aria-pressed={k === i}
+              className={cn('w-full flex items-center gap-3 p-2 pr-3 rounded-2xl text-left transition-colors', k === i ? 'bg-p2' : 'hover:bg-p2/60')}>
+              <span className="size-9 rounded-xl bg-t/[.05] grid place-items-center flex-shrink-0"><TileIcon tile={t} className={t.kind === 'recovery' && t.group !== 'motor' ? 'h-6 w-4' : 'size-5'} /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold leading-tight truncate">{t.title}</span>
+                <span className={cn('block text-xs leading-tight truncate mt-0.5', t.subTone)}>{t.sub}</span>
+              </span>
+              <span className="tabular-nums text-lg leading-none whitespace-nowrap">{t.number}<span className="text-xs text-mu">{t.suffix}</span></span>
+            </button>
+          </li>
+        ))}
+      </ul>
 
       <TilePicker open={editing} onClose={() => setEditing(false)} tiles={tiles} chosen={chosen}
         onChange={next => { save(next); setI(0) }} />

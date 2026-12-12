@@ -10,6 +10,7 @@ import { rankResults, nativeResultType } from '@/lib/utils/wod-ranking'
 import { formatDateOnly } from '@/lib/utils/dates'
 import { cn } from '@/lib/utils/cn'
 import type { Profile } from '@/lib/types/database'
+import { DESK_BODY, tableCls, thCls, tdCls } from '@/components/coach/desk-local'
 
 export interface CompDetail {
   id: string; boxId: string; name: string; kind: EventKind; startsOn: string; endsOn: string; location: string | null
@@ -60,6 +61,14 @@ export function CompetitionDetailView({ profile, event }: { profile: Profile; ev
     return ranked.sort((x, y) => (x.place ?? 9999) - (y.place ?? 9999))
   }, [workout, event.results, byId, athletes])
 
+  // PC: every workout ranked at once, side by side with the general ranking.
+  const allWorkouts = useMemo(() => event.workouts.map(w => {
+    const rows = event.results.filter(r => r.workoutId === w.id && byId.has(r.userId) && athletes.some(a => a.id === r.userId))
+    const ranked = rankResults(rows.map(r => ({ ...r, result_type: nativeResultType(w.type), result_value: r.value, rx_level: 'rx' })))
+    return { w, rows: ranked.sort((x, y) => (x.place ?? 9999) - (y.place ?? 9999)) }
+  }), [event.workouts, event.results, byId, athletes])
+  const placeOf = (workoutId: string, userId: string) => event.results.find(r => r.workoutId === workoutId && r.userId === userId)?.place ?? null
+
   const chipOptions = [{ key: 'general', label: 'General' }, ...event.workouts.map((w, i) => ({ key: w.id, label: `${i + 1}. ${w.title}` }))]
 
   return (
@@ -68,7 +77,7 @@ export function CompetitionDetailView({ profile, event }: { profile: Profile; ev
         <Link href={`/calendar/event/${event.id}`} aria-label="Editar competencia"
           className="size-10 grid place-items-center rounded-full text-t hover:bg-p2"><Pencil size={20} aria-hidden /></Link>
       } />
-      <div className="p-4 lg:p-6 flex flex-col gap-4 max-w-2xl w-full mx-auto">
+      <div className={cn('p-4 lg:p-6 flex flex-col gap-4 max-w-2xl w-full mx-auto', DESK_BODY)}>
         <Card>
           <div className="text-xs font-semibold text-mu">{EVENT_KIND_LABEL[event.kind] ?? 'Evento'}</div>
           <h2 className="font-display text-[28px] leading-tight font-bold tracking-tight text-balance break-words mt-0.5">{event.name}</h2>
@@ -90,8 +99,71 @@ export function CompetitionDetailView({ profile, event }: { profile: Profile; ev
               <Chips label="División" value={division} onChange={setDivision}
                 options={[{ key: 'all', label: 'Todas' }, ...divisions.map(d => ({ key: d, label: DIVISION[d] ?? d }))]} />
             )}
-            {event.workouts.length > 0 && <Chips label="Prueba" value={view} onChange={setView} options={chipOptions} />}
+            {event.workouts.length > 0 && <div className="lg:hidden"><Chips label="Prueba" value={view} onChange={setView} options={chipOptions} /></div>}
 
+            {/* ── PC: general ranking table + per-workout tables side by side ── */}
+            <div className="hidden lg:grid grid-cols-12 gap-4 items-start">
+              <Card padding={false} className={cn('overflow-hidden', event.workouts.length ? 'col-span-7' : 'col-span-12')}>
+                <div className="px-5 pt-5 pb-3 flex items-baseline justify-between gap-3">
+                  <h3 className="font-display text-lg font-bold tracking-tight">Ranking general</h3>
+                  <span className="text-mu text-xs tabular-nums">{general.length} {general.length === 1 ? 'atleta' : 'atletas'}</span>
+                </div>
+                <table className={tableCls}>
+                  <thead>
+                    <tr>
+                      <th className={cn(thCls, 'w-12 text-center')}>#</th>
+                      <th className={thCls}>Atleta</th>
+                      <th className={thCls}>División</th>
+                      {event.workouts.map((w, i) => <th key={w.id} className={cn(thCls, 'text-center')} title={w.title}>P{i + 1}</th>)}
+                      <th className={cn(thCls, 'text-right')}>Suma</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {general.map(({ a, sum }, i) => (
+                      <tr key={a.id}>
+                        <td className={cn(tdCls, 'text-center')}><Place n={a.finalPlace ?? (sum !== null ? i + 1 : null)} /></td>
+                        <td className={tdCls}>
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <Avatar name={a.name} src={a.avatar} size={28} />
+                            <span className="truncate font-semibold">{a.name}</span>
+                          </span>
+                        </td>
+                        <td className={cn(tdCls, 'text-mu whitespace-nowrap')}>{DIVISION[a.division] ?? a.division} · {a.category === 'f' ? 'Mujeres' : 'Hombres'}</td>
+                        {event.workouts.map(w => { const p = placeOf(w.id, a.id); return <td key={w.id} className={cn(tdCls, 'text-center tabular-nums', p === null && 'text-fa')}>{p ?? '–'}</td> })}
+                        <td className={cn(tdCls, 'text-right tabular-nums font-semibold')}>{sum ?? <span className="text-fa font-normal">–</span>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Card>
+              {event.workouts.length > 0 && (
+                <div className="col-span-5 grid grid-cols-1 2xl:grid-cols-2 gap-4">
+                  {allWorkouts.map(({ w, rows }, i) => (
+                    <Card key={w.id} padding={false} className="overflow-hidden">
+                      <div className="px-4 pt-4 pb-2 flex items-baseline justify-between gap-3">
+                        <h4 className="font-semibold break-words min-w-0"><span className="text-mu">P{i + 1} · </span>{w.title}</h4>
+                        <span className="text-mu text-xs tabular-nums flex-shrink-0">{rows.length}</span>
+                      </div>
+                      {rows.length === 0 ? <p className="px-4 pb-4 text-mu text-sm">Sin resultados todavía.</p> : (
+                        <table className={tableCls}>
+                          <tbody>
+                            {rows.map(r => (
+                              <tr key={r.userId}>
+                                <td className={cn(tdCls, 'w-12 py-2')}><Place n={r.place} /></td>
+                                <td className={cn(tdCls, 'py-2 truncate max-w-0 w-full')}>{byId.get(r.userId)?.name ?? 'Atleta'}</td>
+                                <td className={cn(tdCls, 'py-2 text-right font-display font-bold tabular-nums whitespace-nowrap')}>{r.result_value}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      )}
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="lg:hidden">
             {view === 'general' || !workout ? (
               <Card padding={false}>
                 <div className="px-5 pt-5 pb-3 flex items-baseline justify-between gap-3">
@@ -146,6 +218,7 @@ export function CompetitionDetailView({ profile, event }: { profile: Profile; ev
                 )}
               </Card>
             )}
+            </div>
           </>
         )}
       </div>

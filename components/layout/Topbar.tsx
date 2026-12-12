@@ -12,6 +12,12 @@ interface TopbarProps {
   actions?: React.ReactNode
   /** Where the back arrow goes. Defaults to the parent path on nested screens. */
   backHref?: string | null
+  /** PC only (lg+): grey line under the title (date, section…). */
+  subtitle?: React.ReactNode
+  /** PC only (lg+): replaces the title, e.g. "Hola, Martín" instead of "Inicio". */
+  desktopTitle?: string
+  /** PC only (lg+): header buttons before the bell (the phone's floating "+" becomes these). */
+  desktopActions?: React.ReactNode
 }
 
 /**
@@ -31,14 +37,18 @@ function parentOf(pathname: string): string | null {
 /**
  * Large-title header (iOS style). Nested screens get a back arrow, since iPhone has no
  * system back button. Notifications and Settings live on every screen.
+ * On PC (lg+) it grows into a page header: bigger title, optional subtitle and header buttons.
  */
-export function Topbar({ title, profile, actions, backHref }: TopbarProps) {
+export function Topbar({ title, profile, actions, backHref, subtitle, desktopTitle, desktopActions }: TopbarProps) {
   const pathname = usePathname()
   const router = useRouter()
   const back = backHref === undefined ? parentOf(pathname) : backHref
+  const text = desktopTitle
+    ? <><span className="lg:hidden">{title}</span><span className="hidden lg:inline">{desktopTitle}</span></>
+    : title
 
   return (
-    <header className="h-[64px] flex items-center justify-between gap-2 px-4 lg:px-6 sticky top-0 bg-bg z-20 pt-[env(safe-area-inset-top)] box-content">
+    <header className="h-[64px] lg:h-[88px] flex items-center justify-between gap-2 lg:gap-6 px-4 lg:px-8 xl:px-10 sticky top-0 bg-bg z-20 pt-[env(safe-area-inset-top)] box-content">
       <div className="flex items-center gap-1 min-w-0">
         {back && (
           <motion.button type="button" whileTap={{ scale: 0.88 }} aria-label="Volver"
@@ -48,11 +58,15 @@ export function Topbar({ title, profile, actions, backHref }: TopbarProps) {
             <CaretLeft size={24} weight="bold" />
           </motion.button>
         )}
-        {back
-          ? <h1 className="text-[18px] font-semibold min-w-0 truncate leading-tight">{title}</h1>
-          : <h1 className={`font-wide min-w-0 leading-none whitespace-nowrap ${title.length > 14 ? 'text-[19px]' : title.length > 9 ? 'text-[23px]' : 'text-[28px]'}`}>{title}</h1>}
+        <div className="min-w-0">
+          {back
+            ? <h1 className="text-[18px] lg:text-[22px] font-semibold min-w-0 truncate leading-tight">{text}</h1>
+            : <h1 className={`font-wide min-w-0 leading-none whitespace-nowrap lg:truncate ${title.length > 14 ? 'text-[19px]' : title.length > 9 ? 'text-[23px]' : 'text-[28px]'} lg:text-[30px] xl:text-[34px]`}>{text}</h1>}
+          {subtitle && <p className="hidden lg:block text-mu text-sm mt-1.5 truncate first-letter:uppercase">{subtitle}</p>}
+        </div>
       </div>
       <div className="flex items-center gap-1.5 flex-shrink-0">
+        {desktopActions && <div className="hidden lg:flex items-center gap-2 mr-2">{desktopActions}</div>}
         {actions}
         <NotificationBell />
         <ProfileMenu profile={profile} />

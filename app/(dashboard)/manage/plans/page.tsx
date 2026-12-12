@@ -5,7 +5,7 @@ import { cleanPaymentInfo, currentMembership, planState, type PlanRequest } from
 import { isMissingTable } from '@/lib/utils/errors'
 import type { Membership, MembershipPlan } from '@/lib/types/database'
 
-export default async function PlansPage({ searchParams }: { searchParams: Promise<{ box?: string }> }) {
+export default async function PlansPage({ searchParams }: { searchParams: Promise<{ box?: string; new?: string }> }) {
   const sp = await searchParams
   const { supabase, profile, box, boxes } = await requireAdminBox(sp.box)
   const today = todayISO()
@@ -37,6 +37,6 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
   return (
     <PlansView profile={profile} box={box} boxes={boxes} plans={(plansRes.data ?? []) as MembershipPlan[]} counts={counts} missing={isMissingTable(plansRes.error)}
       storeReady={!storeProbe.error} paymentReady={'payment_info' in (box as object)} payment={cleanPaymentInfo((box as any).payment_info)}
-      requests={reqRes.error ? null : requests} names={names} />
+      requests={reqRes.error ? null : requests} names={names} initialNew={sp.new === '1'} />
   )
 }

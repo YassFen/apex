@@ -7,7 +7,7 @@ import type { Membership } from '@/lib/types/database'
 
 export default async function MembersPage({ searchParams }: { searchParams: Promise<{ box?: string; f?: string }> }) {
   const sp = await searchParams
-  const { supabase, profile, box, boxes } = await requireAdminBox(sp.box)
+  const { supabase, userId, profile, box, boxes } = await requireAdminBox(sp.box)
   const today = todayISO()
   const from = addDaysISO(today, -365)
 
@@ -25,7 +25,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
     const last = d[d.length - 1] ?? null
     const m = currentMembership(byUser.get(p.id) ?? [], today)
     return {
-      id: p.id, name: p.name, email: p.email, avatar: p.avatar, role: p.role, isActive: p.isActive,
+      id: p.id, name: p.name, email: p.email, avatar: p.avatar, role: p.role, isActive: p.isActive, isOwner: p.isOwner,
       joinedDays: daysBetween(toDateInput(p.joinedAt), today),
       attendance30: d.filter(x => x >= month30).length,
       lastDays: last ? daysBetween(last, today) : null,
@@ -33,5 +33,5 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
     }
   })
 
-  return <MembersView profile={profile} box={box} boxes={boxes} rows={rows} initialFilter={sp.f ?? 'all'} missing={isMissingTable(msRes.error)} />
+  return <MembersView me={userId} profile={profile} box={box} boxes={boxes} rows={rows} initialFilter={sp.f ?? 'all'} missing={isMissingTable(msRes.error)} />
 }

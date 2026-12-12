@@ -29,8 +29,15 @@ const percentile = (place: number, field: number) => Math.round(((field - place)
 
 export function CompetitionsView({ profile, entries, today, missingResults }: { profile: Profile; entries: CompEntry[]; today: string; missingResults: boolean }) {
   const [editing, setEditing] = useState<CompEntry | 'new' | null>(null)
+  const [query, setQuery] = useState('')
+  const [year, setYear] = useState('')
+  const years = Array.from(new Set(entries.map(e => e.date.slice(0, 4)))).sort().reverse()
   const past = entries.filter(e => e.date <= today)
   const upcoming = entries.filter(e => e.date > today)
+  // Table filters (PC only): search by name or place, and by year.
+  const tableRows = entries
+    .filter(e => (!year || e.date.startsWith(year)) && (!query.trim() || `${e.name} ${e.location ?? ''}`.toLowerCase().includes(query.trim().toLowerCase())))
+    .sort((a, b) => b.date.localeCompare(a.date))
   const ranked = past.filter(e => e.place && e.field).sort((a, b) => a.date.localeCompare(b.date))
   const series = ranked.map(e => ({ date: e.date, name: e.name, pct: percentile(e.place as number, e.field as number) }))
   const best = past.filter(e => e.place).sort((a, b) => (a.place as number) - (b.place as number))[0]
@@ -44,10 +51,10 @@ export function CompetitionsView({ profile, entries, today, missingResults }: { 
           <Plus size={20} weight="bold" />
         </button>
       } />
-      <div className="p-4 lg:p-6 flex flex-col gap-4 max-w-3xl w-full mx-auto">
+      <div className="p-4 lg:p-6 lg:px-8 xl:px-10 flex flex-col gap-4 max-w-3xl lg:max-w-none 2xl:max-w-[1600px] w-full mx-auto">
         {missingResults && <p className="text-mu text-xs px-1">Los resultados por workout estarán disponibles muy pronto.</p>}
 
-        <div className="grid grid-cols-3 gap-3 stagger">
+        <div className="grid grid-cols-3 gap-3 lg:gap-1 lg:rounded-2xl lg:overflow-hidden stagger">
           <Stat label="Competencias" value={past.length} />
           <Stat label="Podios" value={podiums} tone="text-ac" />
           <Stat label="Mejor puesto" value={best?.place ?? null} prefix="#" />
@@ -72,8 +79,52 @@ export function CompetitionsView({ profile, entries, today, missingResults }: { 
           </Reveal>
         )}
 
+        {entries.length > 0 && (
+          <section className="hidden lg:flex flex-col gap-3">
+            <div className="flex items-center gap-3">
+              <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar competencia o lugar" aria-label="Buscar competencia o lugar"
+                className="flex-1 h-11 rounded-xl bg-p px-4 text-sm outline-none placeholder:text-fa focus:bg-p2" />
+              <select value={year} onChange={e => setYear(e.target.value)} aria-label="Año" className="h-11 rounded-xl bg-p px-3 text-sm outline-none">
+                <option value="">Todos los años</option>
+                {years.map(y => <option key={y} value={y}>{y}</option>)}
+              </select>
+              <button type="button" onClick={() => setEditing('new')} className="h-11 px-5 rounded-full bg-t text-bg text-sm font-semibold">Agregar competencia</button>
+            </div>
+            <div className="rounded-2xl bg-p overflow-hidden">
+              <table className="w-full text-sm">
+                <caption className="sr-only">Competencias</caption>
+                <thead>
+                  <tr className="text-xs text-mu text-left">
+                    <th scope="col" className="font-medium px-4 py-3">Competencia</th>
+                    <th scope="col" className="font-medium px-4 py-3">Fecha</th>
+                    <th scope="col" className="font-medium px-4 py-3">Lugar</th>
+                    <th scope="col" className="font-medium px-4 py-3">División</th>
+                    <th scope="col" className="font-medium px-4 py-3 text-right">Puesto</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--ln)]">
+                  {tableRows.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-mu">Nada con este filtro.</td></tr>}
+                  {tableRows.map(e => (
+                    <tr key={e.id} className="hover:bg-p2 transition-colors">
+                      <td className="px-4 py-3 font-medium">
+                        {e.personal
+                          ? <button type="button" onClick={() => setEditing(e)} className="text-left hover:underline">{e.name}</button>
+                          : <Link href={`/calendar/event/${e.id}`} className="hover:underline">{e.name}</Link>}
+                      </td>
+                      <td className="px-4 py-3 text-mu tabular-nums">{formatDateOnly(e.date, { day: 'numeric', month: 'short', year: 'numeric' })}{e.date > today ? ' · próxima' : ''}</td>
+                      <td className="px-4 py-3 text-mu">{e.location ?? '—'}</td>
+                      <td className="px-4 py-3 text-mu">{DIV_LABEL[e.division] ?? e.division.toUpperCase()} {e.category === 'f' ? 'F' : 'M'}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{e.place ? `#${e.place}${e.field ? ` de ${e.field}` : ''}` : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
         {upcoming.length > 0 && (
-          <section>
+          <section className="lg:hidden">
             <h2 className="text-[13px] text-mu font-medium px-1 mb-2">Próximas</h2>
             <ul className="flex flex-col gap-2 stagger">
               {upcoming.map(e => <EntryRow key={e.id} e={e} onEdit={setEditing} />)}
@@ -81,7 +132,7 @@ export function CompetitionsView({ profile, entries, today, missingResults }: { 
           </section>
         )}
 
-        <section>
+        <section className={entries.length > 0 ? 'lg:hidden' : undefined}>
           <h2 className="text-[13px] text-mu font-medium px-1 mb-2">Historial</h2>
           {past.length === 0 ? (
             <Card className="text-center py-10 flex flex-col items-center gap-3">

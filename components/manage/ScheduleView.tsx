@@ -1,5 +1,5 @@
 'use client'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Topbar } from '@/components/layout/Topbar'
@@ -9,6 +9,7 @@ import { Modal, ModalActions } from '@/components/ui/Modal'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { Avatar, BoxTabs, Empty, MigrationNotice, Stat, selectCls } from '@/components/manage/ui'
+import { DeskAction, DeskHeader, KpiStrip, SidePanel, deskPage, useIsDesktop } from '@/components/manage/desk-kit'
 import { Plus, CaretLeft, CaretRight, CalendarDays, Warning, UserSwitch, PencilSimple } from '@/components/ui/icons'
 import { createClient } from '@/lib/supabase/client'
 import { addDaysISO, formatDateOnly } from '@/lib/utils/dates'
@@ -46,15 +47,67 @@ export function ScheduleView({ profile, box, boxes, today, from, people, slots, 
   const href = (w: string) => `/manage/schedule?w=${w}${boxes.length > 1 ? `&box=${box.id}` : ''}`
   const boxQ = boxes.length > 1 ? `?box=${box.id}` : ''
 
+  const alertsEl = (over.length > 0 || low.length > 0 || issues.length > 0) && (
+    <ul className="flex flex-col gap-2">
+      {issues.length > 0 && (
+        <li><Link href={`/manage/coaches${boxQ}`} className="flex gap-2.5 p-3.5 rounded-2xl bg-rd/10 text-rd text-sm"><Warning size={18} className="flex-shrink-0 mt-px" />
+          <span>{issues.length === 1 ? 'Un coach avisó que no puede dar una clase.' : `${issues.length} avisos de coaches que no pueden dar clase.`} Asigna reemplazo.</span></Link></li>
+      )}
+      {over.length > 0 && <li className="flex gap-2.5 p-3.5 rounded-2xl bg-or/10 text-or text-sm"><Warning size={18} className="flex-shrink-0 mt-px" />
+        <span>{over.length} {over.length === 1 ? 'clase llena con lista de espera' : 'clases llenas con lista de espera'}: {over.slice(0, 3).map(s => `${WEEKDAYS_SHORT[weekdayOf(s.date)]} ${s.time}`).join(', ')}. Considera subir el cupo o abrir otro horario.</span></li>}
+      {low.length > 0 && <li className="flex gap-2.5 p-3.5 rounded-2xl bg-p text-mu text-sm"><Warning size={18} className="flex-shrink-0 mt-px" />
+        <span>{low.length} {low.length === 1 ? 'clase con poca demanda' : 'clases con poca demanda'} (menos del 30% del cupo): {low.slice(0, 3).map(s => `${WEEKDAYS_SHORT[weekdayOf(s.date)]} ${s.time}`).join(', ')}.</span></li>}
+    </ul>
+  )
+  const desk = useIsDesktop()
+  const closeSession = useCallback(() => setOpen(null), [])
+
   return (
     <>
       <Topbar title="Horarios" profile={profile} backHref={null} actions={
         <button type="button" onClick={() => setSlotEdit('new')} disabled={missing} aria-label="Nuevo horario"
-          className="inline-flex items-center gap-1.5 h-10 px-3 sm:px-4 rounded-full bg-ac text-onac text-sm font-bold disabled:opacity-40">
+          className="lg:hidden inline-flex items-center gap-1.5 h-10 px-3 sm:px-4 rounded-full bg-ac text-onac text-sm font-bold disabled:opacity-40">
           <Plus size={16} weight="bold" aria-hidden /><span className="hidden sm:inline">Nuevo horario</span>
         </button>
       } />
-      <div className="p-4 lg:p-6 grid grid-cols-1 gap-4 w-full max-w-6xl">
+
+      {/* Desktop: the whole week as a time grid, the picked class in a side panel */}
+      <div className={deskPage}>
+        <DeskHeader eyebrow={box.name} title="Horarios"
+          sub={<>{formatDateOnly(from, { day: 'numeric', month: 'long' })} – {formatDateOnly(to, { day: 'numeric', month: 'long' })}. Toca una clase para cambiar solo ese día: coach, cupo o cancelarla.</>}
+          actions={<>
+            <Link href={href(addDaysISO(from, -7))} aria-label="Semana anterior" className="size-10 rounded-full bg-p hover:bg-p2 grid place-items-center"><CaretLeft size={16} weight="bold" /></Link>
+            <DeskAction href={href(today)} disabled={dates.includes(today)}>Esta semana</DeskAction>
+            <Link href={href(addDaysISO(from, 7))} aria-label="Semana siguiente" className="size-10 rounded-full bg-p hover:bg-p2 grid place-items-center"><CaretRight size={16} weight="bold" /></Link>
+            <DeskAction tone="primary" icon={<Plus size={16} weight="bold" aria-hidden />} onClick={() => setSlotEdit('new')} disabled={missing}>Nuevo horario</DeskAction>
+          </>} />
+        <BoxTabs boxes={boxes} current={box.id} base="/manage/schedule" />
+        {missing && <MigrationNotice />}
+        {slots.length === 0 ? (
+          <Empty icon={<CalendarDays size={26} />} title="Arma la grilla de clases" body="Crea cada horario una vez (por ejemplo lunes a viernes 19:00) y se repite todas las semanas. Luego asignas coach y cupos."
+            action={<button type="button" onClick={() => setSlotEdit('new')} disabled={missing} className="h-12 px-6 rounded-full bg-t text-bg font-bold disabled:opacity-40">Crear horario</button>} />
+        ) : (
+          <>
+            <KpiStrip items={[
+              { label: 'Clases esta semana', value: live.length, hint: sessions.length - live.length ? `${sessions.length - live.length} canceladas` : undefined },
+              { label: 'Horas de clase', value: hoursLabel(hours) },
+              { label: 'Ocupación promedio', value: avgOcc === null ? '—' : `${avgOcc}%`, hint: 'de las clases ya dadas' },
+              { label: 'Sin coach asignado', value: noCoach.length, tone: noCoach.length ? 'text-rd' : undefined },
+              { label: 'Con lista de espera', value: over.length, tone: over.length ? 'text-or' : undefined },
+            ]} />
+            {alertsEl && <div className="[&>ul]:grid [&>ul]:grid-cols-3 [&>ul]:gap-2">{alertsEl}</div>}
+            <div className="flex items-start gap-4">
+              <WeekGrid dates={dates} today={today} sessions={sessions} openKey={desk ? open : null} nameOf={nameOf} issueKeys={issueKeys} now={now} onOpen={k => setOpen(open === k ? null : k)} />
+              {desk && openSession && <SessionSheet asPanel key={openSession.key} box={box} s={openSession} coaches={coaches} people={people} started={hasStarted(openSession, today, now)}
+          issues={issues.filter(i => i.status === 'open' && `${i.slot_id}|${i.class_date}` === openSession.key)}
+          bookings={bookings.filter(b => `${b.slot_id}|${b.class_date}` === openSession.key)}
+          onClose={closeSession} onEditSlot={() => { const sl = slots.find(x => x.id === openSession.slotId); setOpen(null); if (sl) setSlotEdit(sl) }} />}
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className="p-4 lg:p-6 grid grid-cols-1 gap-4 w-full max-w-6xl lg:hidden">
         <BoxTabs boxes={boxes} current={box.id} base="/manage/schedule" />
         {missing && <MigrationNotice />}
 
@@ -82,18 +135,7 @@ export function ScheduleView({ profile, box, boxes, today, from, people, slots, 
               <Stat label="Sin coach asignado" value={noCoach.length} tone={noCoach.length ? 'text-rd' : undefined} />
             </div>
 
-            {(over.length > 0 || low.length > 0 || issues.length > 0) && (
-              <ul className="flex flex-col gap-2">
-                {issues.length > 0 && (
-                  <li><Link href={`/manage/coaches${boxQ}`} className="flex gap-2.5 p-3.5 rounded-2xl bg-rd/10 text-rd text-sm"><Warning size={18} className="flex-shrink-0 mt-px" />
-                    <span>{issues.length === 1 ? 'Un coach avisó que no puede dar una clase.' : `${issues.length} avisos de coaches que no pueden dar clase.`} Asigna reemplazo.</span></Link></li>
-                )}
-                {over.length > 0 && <li className="flex gap-2.5 p-3.5 rounded-2xl bg-or/10 text-or text-sm"><Warning size={18} className="flex-shrink-0 mt-px" />
-                  <span>{over.length} {over.length === 1 ? 'clase llena con lista de espera' : 'clases llenas con lista de espera'}: {over.slice(0, 3).map(s => `${WEEKDAYS_SHORT[weekdayOf(s.date)]} ${s.time}`).join(', ')}. Considera subir el cupo o abrir otro horario.</span></li>}
-                {low.length > 0 && <li className="flex gap-2.5 p-3.5 rounded-2xl bg-p text-mu text-sm"><Warning size={18} className="flex-shrink-0 mt-px" />
-                  <span>{low.length} {low.length === 1 ? 'clase con poca demanda' : 'clases con poca demanda'} (menos del 30% del cupo): {low.slice(0, 3).map(s => `${WEEKDAYS_SHORT[weekdayOf(s.date)]} ${s.time}`).join(', ')}.</span></li>}
-              </ul>
-            )}
+            {alertsEl}
 
             {/* Day picker (phones) */}
             <div className="grid grid-cols-7 gap-1 lg:hidden">
@@ -130,11 +172,11 @@ export function ScheduleView({ profile, box, boxes, today, from, people, slots, 
         )}
       </div>
 
-      {openSession && (
+      {!desk && openSession && (
         <SessionSheet key={openSession.key} box={box} s={openSession} coaches={coaches} people={people} started={hasStarted(openSession, today, now)}
           issues={issues.filter(i => i.status === 'open' && `${i.slot_id}|${i.class_date}` === openSession.key)}
           bookings={bookings.filter(b => `${b.slot_id}|${b.class_date}` === openSession.key)}
-          onClose={() => setOpen(null)} onEditSlot={() => { const sl = slots.find(x => x.id === openSession.slotId); setOpen(null); if (sl) setSlotEdit(sl) }} />
+          onClose={closeSession} onEditSlot={() => { const sl = slots.find(x => x.id === openSession.slotId); setOpen(null); if (sl) setSlotEdit(sl) }} />
       )}
       {slotEdit && <SlotSheet key={slotEdit === 'new' ? 'new' : slotEdit.id} box={box} slot={slotEdit === 'new' ? null : slotEdit} coaches={coaches} defaultDay={weekdayOf(day)} onClose={() => setSlotEdit(null)} />}
     </>
@@ -165,8 +207,10 @@ function SessionCard({ s, coach, flagged, past, onOpen }: { s: Session; coach: s
   )
 }
 
-function SessionSheet({ box, s, coaches, people, bookings, issues, started, onClose, onEditSlot }: {
+function SessionSheet({ box, s, coaches, people, bookings, issues, started, onClose, onEditSlot, asPanel = false }: {
   box: Box; s: Session; coaches: PersonLite[]; people: PersonLite[]; bookings: ClassBooking[]; issues: CoachIssue[]; started: boolean; onClose: () => void; onEditSlot: () => void
+  /** Desktop: shown as the side panel of the week grid instead of a sheet. */
+  asPanel?: boolean
 }) {
   const router = useRouter()
   const { fire } = useToast()
@@ -196,10 +240,10 @@ function SessionSheet({ box, s, coaches, people, bookings, issues, started, onCl
   }
   const dirty = coach !== (s.coachId ?? '') || Number(capacity) !== s.capacity
 
-  return (
-    <>
-      <Modal open onClose={onClose} eyebrow={`${WEEKDAYS[weekdayOf(s.date)]} ${formatDateOnly(s.date, { day: 'numeric', month: 'long' })}`} title={`${s.time} · ${s.name}`}
-        subtitle={s.cancelled ? `Cancelada${s.cancelReason ? `: ${s.cancelReason}` : ''}` : `${s.booked} de ${s.capacity} cupos${s.waitlist ? ` · ${s.waitlist} en lista de espera` : ''}`}>
+  const eyebrow = `${WEEKDAYS[weekdayOf(s.date)]} ${formatDateOnly(s.date, { day: 'numeric', month: 'long' })}`
+  const title = `${s.time} · ${s.name}`
+  const subtitle = s.cancelled ? `Cancelada${s.cancelReason ? `: ${s.cancelReason}` : ''}` : `${s.booked} de ${s.capacity} cupos${s.waitlist ? ` · ${s.waitlist} en lista de espera` : ''}`
+  const body = (
         <div className="flex flex-col gap-4">
           {!s.cancelled && (
             <>
@@ -244,7 +288,19 @@ function SessionSheet({ box, s, coaches, people, bookings, issues, started, onCl
           </div>
           {started && !s.cancelled && <p className="text-xs text-mu -mt-2">Esta clase ya empezó, así que no se puede cancelar: se perdería la asistencia.</p>}
         </div>
-      </Modal>
+  )
+
+  return (
+    <>
+      {asPanel ? (
+        <SidePanel eyebrow={eyebrow} title={title} onClose={onClose}>
+          <p className={cn('text-sm -mt-2', s.cancelled ? 'text-rd' : 'text-mu')}>{subtitle}</p>
+          {s.coachId && !s.cancelled && <p className="text-sm -mt-2">Coach: <span className="font-semibold">{people.find(p => p.id === s.coachId)?.name ?? 'Coach'}</span>{s.regularCoachId ? <span className="text-mu"> (reemplazo)</span> : null}</p>}
+          {body}
+        </SidePanel>
+      ) : (
+        <Modal open onClose={onClose} eyebrow={eyebrow} title={title} subtitle={subtitle}>{body}</Modal>
+      )}
       <Modal open={cancelling} onClose={() => setCancelling(false)} title="Cancelar esta clase" subtitle="Solo se cancela esta fecha. Los inscritos la verán como cancelada.">
         <form onSubmit={e => { e.preventDefault(); override({ cancelled: true, cancel_reason: reason.trim() || null }, 'Clase cancelada') }}>
           <Field label="Motivo (opcional)" maxLength={200} value={reason} onChange={e => setReason(e.target.value)} placeholder="Feriado, mantención, evento…" />
@@ -331,5 +387,95 @@ function SlotSheet({ box, slot, coaches, defaultDay, onClose }: { box: Box; slot
       <ConfirmDialog open={confirm} onClose={() => setConfirm(false)} onConfirm={remove} busy={busy} danger title="¿Eliminar este horario?"
         body="Deja de aparecer desde ahora en todas las semanas y se liberan las reservas de las clases que aún no empiezan. Las asistencias ya registradas se conservan." confirmLabel="Eliminar" />
     </>
+  )
+}
+
+/* ───────────────────────── Desktop week grid ───────────────────────── */
+
+const HOUR_PX = 64
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+
+/** Seven columns (Monday to Sunday) with the hours down the side. Classes at the same time share the column width. */
+function WeekGrid({ dates, today, sessions, openKey, nameOf, issueKeys, now, onOpen }: {
+  dates: string[]; today: string; sessions: Session[]; openKey: string | null; nameOf: (id: string | null) => string | null
+  issueKeys: Set<string>; now: string; onOpen: (key: string) => void
+}) {
+  const startH = sessions.length ? Math.floor(Math.min(...sessions.map(s => toMin(s.time))) / 60) : 6
+  const endH = sessions.length ? Math.ceil(Math.max(...sessions.map(s => toMin(s.time) + s.durationMin)) / 60) : 22
+  const hours = Array.from({ length: Math.max(1, endH - startH) }, (_, i) => startH + i)
+  const height = hours.length * HOUR_PX
+  // Lanes per day so overlapping classes sit side by side.
+  const placed = useMemo(() => {
+    const out = new Map<string, { lane: number; lanes: number }>()
+    for (const d of dates) {
+      const list = sessions.filter(s => s.date === d).sort((a, b) => toMin(a.time) - toMin(b.time))
+      const ends: number[] = []
+      const lanes: number[] = []
+      for (const s of list) {
+        const st = toMin(s.time)
+        let lane = ends.findIndex(e => e <= st)
+        if (lane === -1) { lane = ends.length; ends.push(0) }
+        ends[lane] = st + s.durationMin
+        lanes.push(lane)
+      }
+      list.forEach((s, i) => out.set(s.key, { lane: lanes[i], lanes: Math.max(1, ends.length) }))
+    }
+    return out
+  }, [dates, sessions])
+
+  return (
+    <div className="flex-1 min-w-0 bg-p rounded-[20px] p-3 pr-4">
+      <div className="grid grid-cols-[52px_repeat(7,minmax(0,1fr))] gap-x-1.5 mb-2">
+        <span />
+        {dates.map(d => (
+          <div key={d} className={cn('text-center py-1.5 rounded-xl', d === today ? 'bg-ac/15 text-ac' : 'text-mu')}>
+            <div className="text-[11px] font-semibold">{WEEKDAYS_SHORT[weekdayOf(d)]}</div>
+            <div className="font-display text-lg font-bold leading-none tabular-nums">{Number(d.slice(8))}</div>
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-[52px_repeat(7,minmax(0,1fr))] gap-x-1.5" style={{ height }}>
+        {/* Hours */}
+        <div className="relative">
+          {hours.map((h, i) => (
+            <span key={h} className="absolute right-2 -translate-y-1/2 text-[11px] text-fa tabular-nums" style={{ top: i * HOUR_PX }}>{String(h).padStart(2, '0')}:00</span>
+          ))}
+        </div>
+        {dates.map(d => (
+          <div key={d} className={cn('relative rounded-xl', d === today && 'bg-p2/50')}>
+            {hours.map((h, i) => <div key={h} aria-hidden className="absolute inset-x-0 border-t border-[var(--ln)]" style={{ top: i * HOUR_PX }} />)}
+            {sessions.filter(s => s.date === d).map(s => {
+              const pos = placed.get(s.key) ?? { lane: 0, lanes: 1 }
+              const top = ((toMin(s.time) - startH * 60) / 60) * HOUR_PX
+              const h = Math.max(30, (s.durationMin / 60) * HOUR_PX - 3)
+              const coach = nameOf(s.coachId)
+              const flagged = issueKeys.has(s.key)
+              const past = hasStarted(s, today, now)
+              const full = s.booked >= s.capacity
+              const on = openKey === s.key
+              return (
+                <button key={s.key} type="button" onClick={() => onOpen(s.key)} aria-pressed={on}
+                  title={`${s.time} · ${s.name} · ${s.booked}/${s.capacity}`}
+                  style={{ top, height: h, left: `calc(${(pos.lane / pos.lanes) * 100}% + 1px)`, width: `calc(${100 / pos.lanes}% - 2px)` }}
+                  className={cn('absolute rounded-lg px-2 py-1.5 text-left overflow-hidden flex flex-col gap-0.5 transition-colors',
+                    s.cancelled ? 'bg-p2 opacity-50' : !coach ? 'bg-rd/10 hover:bg-rd/15' : flagged ? 'bg-or/10 hover:bg-or/15' : 'bg-ac/15 hover:bg-ac/25',
+                    past && !s.cancelled && 'opacity-75',
+                    on && 'ring-2 ring-inset ring-t')}>
+                  <span className={cn('text-[11px] font-bold tabular-nums leading-tight', s.cancelled && 'line-through')}>{s.time} <span className="font-semibold text-mu">{s.name}</span></span>
+                  {h >= 44 && (
+                    <span className={cn('text-[11px] truncate leading-tight', s.cancelled ? 'text-rd' : !coach ? 'text-rd font-semibold' : flagged ? 'text-or' : 'text-mu')}>
+                      {s.cancelled ? 'Cancelada' : !coach ? 'Sin coach' : `${coach.split(' ')[0]}${s.regularCoachId ? ' (reemplazo)' : ''}`}
+                    </span>
+                  )}
+                  {h >= 58 && !s.cancelled && (
+                    <span className={cn('text-[11px] tabular-nums leading-tight', full ? 'text-or font-semibold' : 'text-mu')}>{s.booked}/{s.capacity}{s.waitlist ? ` · ${s.waitlist} esp.` : ''}</span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
   )
 }

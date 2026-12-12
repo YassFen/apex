@@ -64,15 +64,17 @@ export function BannerStrip({ banners }: { banners: Banner[] }) {
 
   // Count each banner once per device per day, when it is actually on screen.
   useEffect(() => {
-    const b = shown[index]
-    if (!b) return
+    // PC shows every banner at once; phones only the one in view.
+    const onScreen = typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches ? shown : shown.slice(index, index + 1)
+    if (!onScreen.length) return
     try {
       const day = todayISO()
       const seen: Record<string, string> = JSON.parse(localStorage.getItem(SEEN_KEY) ?? '{}')
-      if (seen[b.id] === day) return
-      seen[b.id] = day
+      const fresh = onScreen.filter(b => seen[b.id] !== day)
+      if (!fresh.length) return
+      for (const b of fresh) seen[b.id] = day
       localStorage.setItem(SEEN_KEY, JSON.stringify(seen))
-      void createClient().rpc('banner_hit', { p_id: b.id, p_kind: 'view' }).then(() => {})
+      for (const b of fresh) void createClient().rpc('banner_hit', { p_id: b.id, p_kind: 'view' }).then(() => {})
     } catch {}
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, shown.length])
@@ -100,19 +102,21 @@ export function BannerStrip({ banners }: { banners: Banner[] }) {
   }
 
   return (
-    <section aria-label="Novedades" className="px-4 lg:px-6 pt-1">
-      <div ref={track} onScroll={onScroll} className="flex gap-3 overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] -mx-4 px-4 lg:mx-0 lg:px-0 max-w-2xl">
+    <section aria-label="Novedades" className="px-4 lg:px-8 xl:px-10 pt-1 lg:pt-0 lg:pb-1">
+      {/* Phones: swipeable carousel. PC: a row of 2–3 compact cards. */}
+      <div ref={track} onScroll={onScroll} className={cn('flex gap-3 overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] -mx-4 px-4 lg:mx-0 lg:px-0 max-w-2xl lg:max-w-none lg:grid lg:gap-3.5 lg:overflow-visible',
+        shown.length === 1 ? 'lg:grid-cols-2' : shown.length === 2 ? 'lg:grid-cols-2' : 'lg:grid-cols-3')}>
         <AnimatePresence initial={false}>
           {shown.map(b => (
             <motion.div key={b.id} layout="position" initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ duration: 0.18 }}
-              className={cn('snap-center flex-shrink-0', shown.length > 1 ? 'w-[88%] sm:w-[70%]' : 'w-full')}>
+              className={cn('snap-center flex-shrink-0 lg:w-auto lg:min-w-0 lg:[&>*]:h-full', shown.length > 1 ? 'w-[88%] sm:w-[70%]' : 'w-full')}>
               <BannerCard b={b} onOpen={() => open(b)} onClose={() => close(b)} />
             </motion.div>
           ))}
         </AnimatePresence>
       </div>
       {shown.length > 1 && (
-        <div className="flex justify-center gap-1.5 mt-2" aria-hidden>
+        <div className="flex justify-center gap-1.5 mt-2 lg:hidden" aria-hidden>
           {shown.map((b, i) => <span key={b.id} className={cn('h-1.5 rounded-full transition-all duration-200', i === index ? 'w-4 bg-t' : 'w-1.5 bg-t/25')} />)}
         </div>
       )}

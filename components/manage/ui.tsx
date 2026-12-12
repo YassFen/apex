@@ -95,3 +95,10 @@ export function Empty({ icon, title, body, action }: { icon: React.ReactNode; ti
 }
 
 export const selectCls = 'w-full h-12 px-4 rounded-xl bg-p2 text-t text-base sm:text-sm outline-none ring-1 ring-inset ring-transparent focus:ring-ac/60 appearance-none'
+
+/** Shares (or copies) the box invitation: used by "Invitar" / "Agregar persona". */
+export async function shareInvite(box: Box, fire: (msg: string, kind: 'ok' | 'error') => void) {
+  const text = `Únete a ${box.name} en APEX: ${location.origin}/auth/register — código de invitación: ${box.invite_code}`
+  if (navigator.share) { try { await navigator.share({ title: `APEX · ${box.name}`, text }) } catch { /* cancelled */ } }
+  else { try { await navigator.clipboard.writeText(text); fire('Invitación copiada', 'ok') } catch { /* blocked */ } }
+}

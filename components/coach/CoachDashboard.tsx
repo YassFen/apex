@@ -10,11 +10,13 @@ import { todayISO, formatDateOnly } from '@/lib/utils/dates'
 import { cn } from '@/lib/utils/cn'
 import {
   Flame, BarChart3, Calculator, Timer, ArrowLeftRight, Dumbbell, Plus,
-  ChevronRight, Radio, Copy, Check, Share2, Pencil,
+  ChevronRight, Radio, Copy, Check, Share2, Pencil, SlidersHorizontal, CalendarCheck, Megaphone,
 } from '@/components/ui/icons'
 import type { Profile, Box } from '@/lib/types/database'
 import { NextEventCard, type NextEvent } from '@/components/calendar/NextEventCard'
-import { WidgetBoard } from '@/components/home/WidgetBoard'
+import { WidgetBoard, EDIT_HOME_HREF } from '@/components/home/WidgetBoard'
+import { HeaderButton, KpiStrip, type Kpi } from '@/components/ui/desk'
+import type { WodMove } from '@/components/athlete/AthleteDashboard'
 import { ChallengesWidget } from '@/components/challenges/ChallengesWidget'
 import { WellnessCard } from '@/components/wellness/WellnessCard'
 import type { Wellness } from '@/components/wellness/data'
@@ -27,12 +29,21 @@ export interface CoachActivity {
   inactive: { id: string; name: string; avatar: string | null; days: number | null }[]
 }
 
+export type CoachTodayWod = { id: string; title: string; type: string; movements?: WodMove[] }
+/** Latest results of today's WOD (newest first). */
+export type LiveResult = { id: string; name: string; avatar: string | null; result: string; rx: string; at: string }
+/** Today's classes of the box, from buildSessions(). */
+export type TodayClass = { key: string; time: string; name: string; booked: number; capacity: number; waitlist: number; cancelled: boolean; started: boolean; mine: boolean }
+
 interface Props {
   profile: Profile
   box: Box | null
   athleteCount: number
-  todayWod: { id: string; title: string; type: string } | null
+  todayWod: CoachTodayWod | null
   todayResults: number
+  liveResults?: LiveResult[]
+  todayClasses?: TodayClass[]
+  weekAttendance?: number | null
   recentMembers: { id: string; name: string; avatar: string | null; joinedAt: string }[]
   nextEvent?: NextEvent | null
   activity?: CoachActivity
@@ -47,7 +58,7 @@ const TOOLS = [
   { href: '/calc',      icon: Calculator, label: 'Calculadora' },
 ]
 
-export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResults, recentMembers, nextEvent = null, activity = { days: [], inactive: [] }, challenges = null, banners = null, wellness = null }: Props) {
+export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResults, liveResults = [], todayClasses = [], weekAttendance = null, recentMembers, nextEvent = null, activity = { days: [], inactive: [] }, challenges = null, banners = null, wellness = null }: Props) {
   const { setViewMode } = useShell()
   const { fire } = useToast()
   const [copied, setCopied] = useState(false)
@@ -56,6 +67,16 @@ export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResu
   const dateLabel = formatDateOnly(todayISO(), { weekday: 'long', day: 'numeric', month: 'long' })
   const participation = athleteCount > 0 ? Math.min(100, Math.round((todayResults / athleteCount) * 100)) : 0
   const meta = todayWod ? WOD_TYPE_META[todayWod.type] : null
+  const painPeople = wellness ? new Set(wellness.pain.flatMap(p => p.people.filter(x => x.level === 'pain').map(x => x.id))).size : null
+  const classesToday = todayClasses.filter(c => !c.cancelled)
+  const kpis: Kpi[] = [
+    { label: 'Atletas activos', value: Math.max(0, athleteCount - activity.inactive.length), hint: `de ${athleteCount} en el box`, href: '/coach/athletes' },
+    { label: 'Registraron hoy', value: todayResults, hint: todayWod ? `${participation}% del box` : 'Sin WOD publicado', href: todayWod ? '/coach/wod-live' : '/coach/publish-wod' },
+    { label: 'Clases de hoy', value: classesToday.length, hint: classesToday.length ? `${classesToday.reduce((n, c) => n + c.booked, 0)} reservas` : undefined, href: '/classes' },
+    { label: 'Asistencia semana', value: weekAttendance ?? '—', href: '/analytics' },
+    { label: 'Inactivos 14+ días', value: activity.inactive.length, tone: activity.inactive.length ? 'text-or' : undefined, href: '/coach/athletes' },
+    { label: 'Avisos de dolor', value: painPeople ?? '—', hint: 'Últimos 7 días', tone: painPeople ? 'text-rd' : undefined, href: '/coach/athletes' },
+  ]
 
   async function copyCode() {
     if (!box) return
@@ -82,9 +103,17 @@ export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResu
   return (
     <>
       <Topbar title="Inicio" profile={profile}
+        desktopTitle={`Hola, ${firstName}`}
+        subtitle={box ? `${dateLabel} · ${box.name}` : dateLabel}
+        desktopActions={box ? <>
+          <HeaderButton href={EDIT_HOME_HREF} icon={<SlidersHorizontal size={16} aria-hidden />}>Personalizar</HeaderButton>
+          <HeaderButton href="/announcements" icon={<Megaphone size={16} aria-hidden />}>Publicar aviso</HeaderButton>
+          <HeaderButton href="/classes" icon={<CalendarCheck size={16} aria-hidden />}>Tomar asistencia</HeaderButton>
+          <HeaderButton variant="primary" href="/coach/publish-wod" icon={<Plus size={16} weight="bold" aria-hidden />}>Nuevo WOD</HeaderButton>
+        </> : undefined}
         actions={
           <Link href="/coach/publish-wod" aria-label="Nuevo WOD"
-            className="inline-flex items-center gap-1.5 h-10 px-3 sm:px-4 rounded-full bg-ac text-onac text-sm font-bold hover:bg-ac/90 transition active:scale-95">
+            className="inline-flex items-center gap-1.5 h-10 px-3 sm:px-4 rounded-full bg-ac text-onac text-sm font-bold hover:bg-ac/90 transition active:scale-95 lg:hidden">
             <Plus size={16} strokeWidth={2.5} aria-hidden />
             <span className="hidden sm:inline">Nuevo WOD</span>
           </Link>
@@ -92,7 +121,8 @@ export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResu
       />
       {banners}
 
-      <div className="p-4 lg:p-6 flex flex-col gap-4 max-w-3xl w-full mx-auto">
+      <div className="p-4 lg:px-8 xl:px-10 lg:pt-3 lg:pb-10 flex flex-col gap-4 lg:gap-5 max-w-3xl lg:max-w-none w-full mx-auto">
+        {box && <KpiStrip items={kpis} desktopOnly />}
         {!box ? (
           <Card className="p-8 text-center">
             <div className="size-16 rounded-2xl bg-ac/15 text-ac grid place-items-center mx-auto mb-4 animate-pop">
@@ -112,7 +142,7 @@ export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResu
               <h2 className="font-display text-[34px] font-bold leading-tight tracking-tight">Hola, {firstName}</h2>
             </>}
             widgets={[
-              { id: 'today', label: 'WOD de hoy', desc: 'El WOD y cuántos registraron', render: () => (<>
+              { id: 'today', label: 'WOD de hoy', desc: 'El WOD y cuántos registraron', span: 'L', render: () => (<>
             {todayWod ? (
               <Card padding={false} className="overflow-hidden">
                 <div className="p-5">
@@ -125,6 +155,17 @@ export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResu
                     {meta && <span className={cn('ml-auto px-2.5 py-1 rounded-full text-[11px] font-bold uppercase', meta.cls)}>{meta.label}</span>}
                   </div>
                   <h3 className="font-display text-3xl font-bold leading-tight text-balance tracking-tight">{todayWod.title}</h3>
+                  {!!todayWod.movements?.length && (
+                    <ol className="hidden lg:flex flex-col gap-1 mt-3">
+                      {todayWod.movements.slice(0, 6).map((m, k) => (
+                        <li key={k} className="flex items-baseline gap-2 min-w-0 text-sm">
+                          <span className="text-fa tabular-nums w-4 flex-shrink-0">{k + 1}</span>
+                          <span className="font-semibold truncate">{m.name}</span>
+                          {(m.reps || m.weight) && <span className="text-mu truncate">{[m.reps, m.weight].filter(Boolean).join(' · ')}</span>}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
                   <div className="mt-4">
                     <div className="flex items-baseline justify-between text-sm mb-1.5">
                       <span className="text-mu"><span className="text-t font-bold tabular-nums">{todayResults}</span> de {athleteCount} registraron</span>
@@ -156,12 +197,14 @@ export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResu
               </Link>
             )}
               </>) },
-              { id: 'activity', label: 'Actividad del box', desc: 'Atletas que entrenaron cada día', render: () => <ActivityCard days={activity.days} total={athleteCount} /> },
-              ...(wellness ? [{ id: 'wellness', label: 'Cómo viene el box', desc: 'Dolores, energía y esfuerzo de la semana', render: () => <WellnessCard data={wellness} /> }] : []),
-              { id: 'inactive', label: 'Atletas por recuperar', desc: '14+ días sin registrar un WOD', render: () => <InactiveCard list={activity.inactive} /> },
-              { id: 'nextEvent', label: 'Próximo evento', desc: 'Competencias del box', render: () => <NextEventCard event={nextEvent} /> },
-              { id: 'challenges', label: 'Retos', desc: 'Retos activos en tu box', render: () => <ChallengesWidget challenges={challenges} /> },
-              { id: 'box', label: 'Tu box e invitación', desc: 'Código para sumar atletas', render: () => (<>
+              { id: 'live', label: 'Resultados en vivo', desc: 'Lo último que registraron hoy', span: 'M', render: () => <LiveCard list={liveResults} hasWod={!!todayWod} /> },
+              { id: 'classes', label: 'Clases de hoy', desc: 'Horarios, reservas y asistencia', span: 'S', render: () => <ClassesCard list={todayClasses} /> },
+              { id: 'activity', label: 'Actividad del box', desc: 'Atletas que entrenaron cada día', span: 'L', render: () => <ActivityCard days={activity.days} total={athleteCount} /> },
+              ...(wellness ? [{ id: 'wellness', label: 'Cómo viene el box', desc: 'Dolores, energía y esfuerzo de la semana', span: 'L' as const, render: () => <WellnessCard data={wellness} /> }] : []),
+              { id: 'inactive', label: 'Atletas por recuperar', desc: '14+ días sin registrar un WOD', span: 'M', render: () => <InactiveCard list={activity.inactive} /> },
+              { id: 'nextEvent', label: 'Próximo evento', desc: 'Competencias del box', span: 'M', render: () => <NextEventCard event={nextEvent} /> },
+              { id: 'challenges', label: 'Retos', desc: 'Retos activos en tu box', span: 'M', render: () => <ChallengesWidget challenges={challenges} /> },
+              { id: 'box', label: 'Tu box e invitación', desc: 'Código para sumar atletas', span: 'M', render: () => (<>
             <Card>
               <div className="flex items-center gap-4">
                 {box.logo_url ? (
@@ -195,7 +238,7 @@ export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResu
               </div>
             </Card>
               </>) },
-              { id: 'athletes', label: 'Atletas', desc: 'Total y los últimos en unirse', render: () => (<>
+              { id: 'athletes', label: 'Atletas', desc: 'Total y los últimos en unirse', span: 'M', render: () => (<>
             <Link href="/coach/athletes" className="tap-card block rounded-[20px] bg-p p-5">
               <div className="flex items-center justify-between gap-3">
                 <div>
@@ -223,7 +266,7 @@ export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResu
               )}
             </Link>
               </>) },
-              { id: 'tools', label: 'Herramientas', desc: 'Analytics, timer, calculadora', render: () => (<>
+              { id: 'tools', label: 'Herramientas', desc: 'Analytics, timer, calculadora', span: 'M', render: () => (<>
             <div className="grid grid-cols-3 gap-3">
               {TOOLS.map(t => {
                 const Icon = t.icon
@@ -236,7 +279,7 @@ export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResu
               })}
             </div>
               </>) },
-              { id: 'train', label: 'Entrenar como atleta', desc: 'Cambiar a tu modo atleta', render: () => (<>
+              { id: 'train', label: 'Entrenar como atleta', desc: 'Cambiar a tu modo atleta', span: 'M', render: () => (<>
         <button type="button" onClick={() => setViewMode('athlete')}
           className="tap-card w-full flex items-center gap-4 p-4 rounded-[20px] bg-p hover:bg-p2 text-left">
           <span className="size-11 rounded-xl bg-bl/15 text-bl grid place-items-center flex-shrink-0">
@@ -257,6 +300,62 @@ export function CoachDashboard({ profile, box, athleteCount, todayWod, todayResu
 }
 
 /* ── Coach widgets ───────────────────────────────────────────────────────── */
+
+const initialsOf = (name: string) => name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
+
+function LiveCard({ list, hasWod }: { list: LiveResult[]; hasWod: boolean }) {
+  return (
+    <Card>
+      <div className="flex items-center justify-between mb-3">
+        <h3 className="font-semibold flex items-center gap-2">
+          {hasWod && <span className="size-2 rounded-full bg-rd animate-pulse" aria-hidden />}Resultados en vivo
+        </h3>
+        <Link href="/coach/wod-live" className="text-ac text-sm font-semibold">Ver ranking</Link>
+      </div>
+      {!hasWod ? <p className="text-mu text-sm">Publica el WOD de hoy para ver los resultados aquí.</p>
+        : list.length === 0 ? <p className="text-mu text-sm">Aún nadie registra su resultado. Aparecerán aquí al instante.</p>
+        : (
+          <ul className="flex flex-col gap-2">
+            {list.slice(0, 6).map(r => (
+              <li key={r.id} className="flex items-center gap-3">
+                {r.avatar ? <img src={r.avatar} alt="" className="size-9 rounded-full object-cover" />
+                  : <span className="size-9 rounded-full bg-p2 grid place-items-center text-xs font-bold text-mu">{initialsOf(r.name)}</span>}
+                <span className="flex-1 min-w-0 text-sm font-medium truncate">{r.name}</span>
+                {r.rx && <span className="text-[11px] font-semibold text-mu">{r.rx === 'scaled' ? 'Scaled' : r.rx === 'rx+' ? 'Rx+' : 'Rx'}</span>}
+                <span className="font-display font-bold tabular-nums">{r.result}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+    </Card>
+  )
+}
+
+function ClassesCard({ list }: { list: TodayClass[] }) {
+  return (
+    <Card>
+      <div className="flex items-center justify-between mb-3">
+        <h3 className="font-semibold">Clases de hoy</h3>
+        <Link href="/classes" className="text-ac text-sm font-semibold">Ver</Link>
+      </div>
+      {list.length === 0 ? <p className="text-mu text-sm">No hay clases en el horario de hoy.</p> : (
+        <ul className="flex flex-col gap-1.5">
+          {list.map(c => (
+            <li key={c.key}>
+              <Link href="/classes" className={cn('flex items-center gap-3 p-2.5 rounded-2xl bg-p2 hover:bg-p3 transition-colors', (c.cancelled || c.started) && 'opacity-60')}>
+                <span className="font-display font-bold tabular-nums w-12">{c.time}</span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-sm font-medium truncate">{c.name}{c.mine && <span className="text-ac"> · tú</span>}</span>
+                  <span className="block text-xs text-mu">{c.cancelled ? 'Cancelada' : `${c.booked}/${c.capacity} reservas${c.waitlist ? ` · ${c.waitlist} en espera` : ''}`}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
+}
 
 function ActivityCard({ days, total }: { days: CoachActivity['days']; total: number }) {
   if (days.length === 0) return null

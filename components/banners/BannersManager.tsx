@@ -28,6 +28,11 @@ export function BannersManager({ boxId, me, today, banners, missing }: { boxId: 
   const [removing, setRemoving] = useState<Banner | null>(null)
   const [busy, setBusy] = useState(false)
   const sorted = [...banners].sort((a, b) => a.position - b.position || (a.created_at < b.created_at ? 1 : -1))
+  // Desktop: the banner shown in the preview panel (the first one until another is picked).
+  const [picked, setPicked] = useState<string | null>(null)
+  const pickedBanner = sorted.find(b => b.id === picked) ?? sorted[0] ?? null
+  const liveOnes = sorted.filter(b => isBannerLive(b, today))
+  const status = (b: Banner) => !b.is_active ? 'Apagado' : b.starts_on > today ? `Empieza el ${formatDateOnly(b.starts_on, { day: 'numeric', month: 'short' })}` : b.ends_on && b.ends_on < today ? 'Terminó' : 'Visible'
 
   async function run(p: PromiseLike<{ error: any }>, ok?: string) {
     setBusy(true)
@@ -62,13 +67,14 @@ export function BannersManager({ boxId, me, today, banners, missing }: { boxId: 
       </div>
 
       {sorted.length === 0 ? (
-        <div className="rounded-[20px] bg-p p-8 text-center flex flex-col items-center gap-3">
+        <div className="rounded-[20px] bg-p p-8 text-center flex flex-col items-center gap-3 lg:col-span-12">
           <div className="size-14 rounded-2xl bg-ac/15 text-ac grid place-items-center animate-pop"><RectangleDashed size={26} aria-hidden /></div>
           <h2 className="font-display text-xl font-bold tracking-tight">Aún no hay banners</h2>
           <p className="text-sm text-mu max-w-xs text-pretty">Úsalos para lo que quieres que vean primero: una promoción, un evento, la tienda del box, un reto nuevo.</p>
         </div>
       ) : (
-        <ul className="flex flex-col gap-4">
+        <>
+        <ul className="flex flex-col gap-4 lg:hidden">
           {sorted.map((b, i) => {
             const live = isBannerLive(b, today)
             const ctr = b.views ? Math.round((b.clicks / b.views) * 100) : 0
@@ -95,6 +101,57 @@ export function BannersManager({ boxId, me, today, banners, missing }: { boxId: 
             )
           })}
         </ul>
+
+        {/* Desktop: list on the left, live preview on the right */}
+        <div className="hidden lg:grid grid-cols-12 gap-3.5 items-start">
+          <ul className="col-span-7 flex flex-col gap-2">
+            {sorted.map((b, i) => {
+              const live = isBannerLive(b, today)
+              const ctr = b.views ? Math.round((b.clicks / b.views) * 100) : 0
+              const on = (picked ?? sorted[0]?.id) === b.id
+              return (
+                <li key={b.id} onClick={() => setPicked(b.id)}
+                  className={cn('rounded-[20px] bg-p p-3 flex items-center gap-4 cursor-pointer transition-colors ring-inset', on ? 'ring-2 ring-t/70' : 'hover:bg-p2/60')}>
+                  <div className={cn('w-[220px] flex-shrink-0 pointer-events-none [&>div]:min-h-[84px] [&>div]:rounded-[16px]', !live && 'opacity-50')}><BannerCard b={b} preview /></div>
+                  <div className="min-w-0 flex-1 flex flex-col gap-1.5">
+                    <div className="font-semibold truncate">{b.title}</div>
+                    <div className="text-xs text-mu">
+                      <span className={cn('font-semibold', live ? 'text-gr' : 'text-mu')}>{status(b)}</span>
+                      {' · '}{b.audience === 'all' ? 'Todos' : b.audience === 'athletes' ? 'Atletas' : 'Coaches'}{b.ends_on ? ` · hasta ${formatDateOnly(b.ends_on, { day: 'numeric', month: 'short' })}` : ''}
+                    </div>
+                    <div className="text-xs text-fa tabular-nums">{b.views} vistas · {b.clicks} toques{b.views ? ` · ${ctr}%` : ''}</div>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-shrink-0" onClick={e => e.stopPropagation()}>
+                    <Switch checked={b.is_active} disabled={busy} label={`Mostrar ${b.title}`} onChange={v => run(createClient().from('banners').update({ is_active: v }).eq('id', b.id))} />
+                    <button type="button" aria-label="Subir" disabled={busy || i === 0} onClick={() => move(i, -1)} className="size-9 rounded-full bg-p2 hover:bg-p3 grid place-items-center disabled:opacity-30"><ArrowUp size={15} /></button>
+                    <button type="button" aria-label="Bajar" disabled={busy || i === sorted.length - 1} onClick={() => move(i, 1)} className="size-9 rounded-full bg-p2 hover:bg-p3 grid place-items-center disabled:opacity-30"><ArrowDown size={15} /></button>
+                    <button type="button" aria-label={`Editar ${b.title}`} onClick={() => setEditing(b)} className="size-9 rounded-full bg-p2 hover:bg-p3 grid place-items-center"><PencilSimple size={15} /></button>
+                    <button type="button" aria-label={`Eliminar ${b.title}`} onClick={() => setRemoving(b)} className="size-9 rounded-full bg-rd/15 text-rd grid place-items-center"><Trash size={15} /></button>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+          <aside aria-label="Vista previa" className="col-span-5 sticky top-[84px] flex flex-col gap-3.5">
+            {pickedBanner && (
+              <div className="rounded-[20px] bg-p p-5 flex flex-col gap-3">
+                <div className="text-xs font-semibold text-mu">Vista previa · {pickedBanner.title}</div>
+                <div className={cn(!isBannerLive(pickedBanner, today) && 'opacity-60')}><BannerCard b={pickedBanner} preview /></div>
+                <p className="text-xs text-mu">{status(pickedBanner)}. Así se ve en el inicio de un teléfono.</p>
+              </div>
+            )}
+            <div className="rounded-[20px] bg-p p-5 flex flex-col gap-3">
+              <div className="text-xs font-semibold text-mu">En el inicio hoy, en computador</div>
+              {liveOnes.length === 0 ? <p className="text-sm text-mu">Ningún banner visible hoy.</p> : (
+                <div className="grid grid-cols-2 gap-2">
+                  {liveOnes.slice(0, 2).map(b => <div key={b.id} className="min-w-0 [&>div]:min-h-[96px]"><BannerCard b={b} preview /></div>)}
+                </div>
+              )}
+              {liveOnes.length > 2 && <p className="text-xs text-fa">Y {liveOnes.length - 2} más en la misma fila.</p>}
+            </div>
+          </aside>
+        </div>
+        </>
       )}
 
       {editing && <BannerSheet key={editing === 'new' ? 'new' : editing.id} boxId={boxId} me={me} today={today} banner={editing === 'new' ? null : editing} nextPosition={sorted.reduce((m, b) => Math.max(m, b.position), -1) + 1} onClose={() => setEditing(null)} />}

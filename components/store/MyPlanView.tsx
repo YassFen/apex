@@ -69,13 +69,14 @@ export function MyPlanView({ profile, box, boxes, today, memberships, events, pl
   return (
     <>
       <Topbar title="Mi plan" profile={profile} />
-      <div className="p-4 lg:p-6 grid grid-cols-1 gap-4 max-w-2xl w-full min-w-0">
+      <div className="p-4 lg:p-6 lg:px-8 xl:px-10 grid grid-cols-1 gap-4 max-w-2xl lg:max-w-none 2xl:max-w-[1600px] w-full min-w-0">
         {box && <BoxSwitch boxes={boxes} current={box.id} base="/plan" />}
         {!box ? (
           <Empty icon={<Users size={26} />} title="Aún no estás en un box" body="Únete con el código que te da tu coach y aquí verás tu plan."
             action={<Link href="/settings/boxes" className="h-12 px-6 rounded-full bg-t text-bg font-bold grid place-items-center">Unirme a un box</Link>} />
         ) : missing ? <MigrationNotice /> : (
-          <>
+          <div className="contents lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
+          <div className="contents lg:flex lg:flex-col lg:gap-4 lg:min-w-0">
             {/* Current plan */}
             {snap && current ? (
               <section aria-label="Plan actual"
@@ -151,6 +152,8 @@ export function MyPlanView({ profile, box, boxes, today, memberships, events, pl
               </section>
             )}
 
+          </div>
+          <div className="contents lg:flex lg:flex-col lg:gap-4 lg:min-w-0">
             {/* History */}
             <section className="grid grid-cols-1 gap-2">
               <h3 className="text-xs font-semibold text-mu px-1">Historial de planes</h3>
@@ -216,7 +219,8 @@ export function MyPlanView({ profile, box, boxes, today, memberships, events, pl
                 </Card>
               </section>
             )}
-          </>
+          </div>
+          </div>
         )}
       </div>
 

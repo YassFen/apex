@@ -5,7 +5,7 @@ import { addDaysISO, todayISO } from '@/lib/utils/dates'
 import { isMissingTable } from '@/lib/utils/errors'
 import type { Membership, MembershipEvent, MembershipPlan, MemberFile } from '@/lib/types/database'
 
-export default async function MemberPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ box?: string }> }) {
+export default async function MemberPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ box?: string; do?: string }> }) {
   const [{ id }, sp] = await Promise.all([params, searchParams])
   const { supabase, userId, profile, box } = await requireAdminBox(sp.box)
   const today = todayISO()
@@ -30,6 +30,7 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
       plans={(plansRes.data ?? []) as MembershipPlan[]}
       file={(fileRes.data ?? null) as MemberFile | null}
       missing={isMissingTable(msRes.error)}
+      initialSheet={sp.do === 'assign' || sp.do === 'freeze' ? sp.do : null}
     />
   )
 }

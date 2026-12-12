@@ -112,7 +112,7 @@ export function EventView({ profile, event, today, prs, benchmarks, canEdit }: {
         </Link>
       )} />
 
-      <div className="p-4 lg:p-6 flex flex-col gap-4 max-w-3xl w-full mx-auto">
+      <div className="p-4 lg:p-6 lg:px-8 xl:px-10 flex flex-col gap-4 max-w-3xl lg:max-w-none 2xl:max-w-[1600px] w-full mx-auto">
         {/* ── Hero ───────────────────────────────── */}
         <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE_OUT }}
           className="rounded-[28px] bg-p p-1.5 ring-1 ring-t/[.05]">
@@ -153,6 +153,8 @@ export function EventView({ profile, event, today, prs, benchmarks, canEdit }: {
           </div>
         </motion.section>
 
+        <div className="contents lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] lg:gap-6 lg:items-start">
+        <div className="contents lg:flex lg:flex-col lg:gap-4 lg:min-w-0">
         {/* ── Participation ──────────────────────── */}
         {!finished && (
           <Reveal>
@@ -212,6 +214,8 @@ export function EventView({ profile, event, today, prs, benchmarks, canEdit }: {
           </Reveal>
         )}
 
+        </div>
+        <div className="contents lg:flex lg:flex-col lg:gap-4 lg:min-w-0">
         {/* ── Workouts ───────────────────────────── */}
         {event.workouts.length === 0 ? (
           <Card className="text-center py-10 flex flex-col items-center gap-3">
@@ -271,6 +275,8 @@ export function EventView({ profile, event, today, prs, benchmarks, canEdit }: {
             <Trash2 size={15} aria-hidden /> Eliminar evento
           </button>
         )}
+        </div>
+        </div>
       </div>
 
       <ResultSheet workout={logFor} eventId={event.id} existing={logFor ? event.results?.find(r => r.workoutId === logFor.id && r.userId === profile.id) ?? null : null}
@@ -459,7 +465,7 @@ function FinalPlace({ eventId, me }: { eventId: string; me: EventDetail['partici
     fire('Puesto final guardado', 'pr'); router.refresh()
   }
   return (
-    <div className="p-4 lg:px-6 max-w-3xl w-full mx-auto -mt-2 mb-6">
+    <div className="p-4 lg:px-8 xl:px-10 max-w-3xl lg:max-w-none 2xl:max-w-[1600px] w-full mx-auto -mt-2 mb-6">
       <Card>
         <h2 className="font-semibold mb-1">Tu puesto final</h2>
         <p className="text-mu text-sm mb-3">Con esto calculamos tu progreso entre competencias.</p>

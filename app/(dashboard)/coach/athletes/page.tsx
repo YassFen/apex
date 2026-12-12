@@ -5,6 +5,10 @@ import { AthletesView, type AthleteRow } from '@/components/coach/AthletesView'
 import type { Profile } from '@/lib/types/database'
 import { loadWellness } from '@/components/wellness/data'
 import { pickCoachBox } from '@/lib/utils/coach-boxes'
+import { todayISO, toDateInput } from '@/lib/utils/dates'
+import { streakOf } from '@/lib/utils/progress'
+import { currentMembership, planState } from '@/lib/utils/membership'
+import type { Membership } from '@/lib/types/database'
 
 const WINDOW_DAYS = 30
 
@@ -31,7 +35,7 @@ export default async function AthletesPage() {
       .order('joined_at', { ascending: false }),
     supabase
       .from('daily_wods')
-      .select('id')
+      .select('id, scheduled_for')
       .eq('box_id', box.id)
       .eq('is_live', true)
       .gte('scheduled_for', since),
@@ -39,15 +43,27 @@ export default async function AthletesPage() {
 
   const wodIds = ((rawWods ?? []) as any[]).map(w => w.id as string)
   const { data: rawResults } = wodIds.length > 0
-    ? await supabase.from('wod_results').select('user_id, recorded_at').in('daily_wod_id', wodIds)
+    ? await supabase.from('wod_results').select('user_id, recorded_at, daily_wod_id').in('daily_wod_id', wodIds)
     : { data: [] as any[] }
 
-  const activity = new Map<string, { count: number; last: string }>()
+  const wodDay = new Map(((rawWods ?? []) as any[]).map(w => [w.id as string, w.scheduled_for as string]))
+  const activity = new Map<string, { count: number; last: string; days: string[] }>()
   for (const r of (rawResults ?? []) as any[]) {
-    const a = activity.get(r.user_id) ?? { count: 0, last: '' }
+    const a = activity.get(r.user_id) ?? { count: 0, last: '', days: [] }
     a.count++
     if (r.recorded_at > a.last) a.last = r.recorded_at
+    a.days.push(wodDay.get(r.daily_wod_id) ?? toDateInput(r.recorded_at))
     activity.set(r.user_id, a)
+  }
+  const today = todayISO()
+
+  // Plans are readable only by the box administrators (owner or admin member): shown on PC.
+  const myRole = ((rawMembers ?? []) as any[]).find(m => m.user_id === user.id)?.role
+  const canSeePlans = box.owner_id === user.id || myRole === 'admin'
+  const plans = new Map<string, Membership[]>()
+  if (canSeePlans) {
+    const { data: ms, error: msErr } = await supabase.from('memberships').select('*').eq('box_id', box.id).limit(5000)
+    if (!msErr) for (const m of (ms ?? []) as Membership[]) plans.set(m.user_id, [...(plans.get(m.user_id) ?? []), m])
   }
 
   const wellness = await loadWellness(supabase, box.id, 7)
@@ -66,7 +82,12 @@ export default async function AthletesPage() {
     lastResultAt: activity.get(m.user_id)?.last || null,
     isMe: m.user_id === user.id,
     pain: pain[m.user_id] === 'pain' ? 'pain' : pain[m.user_id] === 'tension' ? 'tension' : null,
+    streak: streakOf(activity.get(m.user_id)?.days ?? [], today).current,
+    ...(canSeePlans ? (() => {
+      const cur = currentMembership(plans.get(m.user_id) ?? [], today)
+      return { plan: cur?.plan_name ?? null, planState: planState(cur, today), planEnds: cur?.ends_on ?? null }
+    })() : {}),
   }))
 
-  return <AthletesView profile={profile} box={box} rows={rows} wodsPublished={wodIds.length} wellness={wellness} />
+  return <AthletesView profile={profile} box={box} rows={rows} wodsPublished={wodIds.length} wellness={wellness} plansKnown={canSeePlans} />
 }

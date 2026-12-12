@@ -47,17 +47,23 @@ export default async function AdminBox({ params }: { params: Promise<{ id: strin
     <>
       <Link href="/admin/boxes" className="inline-flex items-center gap-1 text-sm text-mu h-10 -mt-2"><CaretLeft size={16} weight="bold" /> Boxes</Link>
       <PageTitle title={box.name} sub={`${[box.city, box.country].filter(Boolean).join(', ')} · creado el ${formatDateOnly(toDateInput(box.created_at), { day: 'numeric', month: 'long', year: 'numeric' })}`} />
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4 lg:gap-1 lg:rounded-[20px] lg:overflow-hidden lg:[&>*]:rounded-none">
         <Stat label="Atletas" value={athletes.length} />
         <Stat label="Coaches y admins" value={staff.length} />
         <Stat label="Usaron la app en 7 días" value={used7} hint={`de ${active.length}`} />
         <Stat label="Bajas" value={members.length - active.length} />
       </div>
-      <BoxPlanCard boxId={box.id} boxName={box.name} plan={box.plan} me={userId} />
-      <h2 className="font-display text-lg font-bold tracking-tight mt-6 mb-2">Coaches y administradores</h2>
-      <ul className="flex flex-col gap-2">{staff.map(row)}{staff.length === 0 && <li className="text-sm text-mu">Ninguno.</li>}</ul>
-      <h2 className="font-display text-lg font-bold tracking-tight mt-6 mb-2">Atletas</h2>
-      <ul className="flex flex-col gap-2">{athletes.map(row)}{athletes.length === 0 && <li className="text-sm text-mu">Ninguno.</li>}</ul>
+      <div className="lg:grid lg:grid-cols-12 lg:gap-x-5 lg:items-start">
+        <div className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-6">
+          <BoxPlanCard boxId={box.id} boxName={box.name} plan={box.plan} me={userId} />
+          <h2 className="font-display text-lg font-bold tracking-tight mt-6 mb-2">Coaches y administradores</h2>
+          <ul className="flex flex-col gap-2">{staff.map(row)}{staff.length === 0 && <li className="text-sm text-mu">Ninguno.</li>}</ul>
+        </div>
+        <div className="lg:col-span-7 xl:col-span-8">
+          <h2 className="font-display text-lg font-bold tracking-tight mt-6 lg:mt-0 mb-2">Atletas</h2>
+          <ul className="flex flex-col gap-2 2xl:grid 2xl:grid-cols-2">{athletes.map(row)}{athletes.length === 0 && <li className="text-sm text-mu">Ninguno.</li>}</ul>
+        </div>
+      </div>
     </>
   )
 }

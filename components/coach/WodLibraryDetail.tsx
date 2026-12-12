@@ -8,6 +8,8 @@ import { WOD_TYPE_META } from '@/lib/utils/wod-types'
 import { formatDateOnly } from '@/lib/utils/dates'
 import { Copy } from '@/components/ui/icons'
 import type { Profile } from '@/lib/types/database'
+import { DESK_BODY } from '@/components/coach/desk-local'
+import { cn } from '@/lib/utils/cn'
 
 export function WodLibraryDetail({ profile, wod, results, minDate, maxDate, today }: {
   profile: Profile; wod: any; results: any[]; minDate: string; maxDate: string; today: string
@@ -21,8 +23,8 @@ export function WodLibraryDetail({ profile, wod, results, minDate, maxDate, toda
   return (
     <>
       <Topbar title="WOD" profile={profile} backHref="/coach/library" />
-      <div className="p-4 lg:p-6 flex flex-col gap-4 max-w-2xl w-full mx-auto">
-        <Card padding={false}>
+      <div className={cn('p-4 lg:p-6 flex flex-col gap-4 max-w-2xl w-full mx-auto lg:grid lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_460px] lg:items-start', DESK_BODY)}>
+        <Card padding={false} className="lg:sticky lg:top-[84px]">
           <div className="p-5">
             <div className="flex items-center gap-2 mb-2 flex-wrap">
               {meta && <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide ${meta.cls}`}>{meta.label}</span>}
@@ -48,6 +50,7 @@ export function WodLibraryDetail({ profile, wod, results, minDate, maxDate, toda
           )}
         </Card>
 
+        <div className="flex flex-col gap-4 min-w-0">
         <Card>
           <h3 className="font-display text-lg font-bold tracking-tight">Usar de nuevo</h3>
           <p className="text-mu text-sm mt-1">Elige el día y lo copiamos al editor para que lo ajustes.</p>
@@ -62,6 +65,7 @@ export function WodLibraryDetail({ profile, wod, results, minDate, maxDate, toda
         </Card>
 
         <WodLeaderboard results={results} currentUserId={profile.id} />
+        </div>
       </div>
     </>
   )

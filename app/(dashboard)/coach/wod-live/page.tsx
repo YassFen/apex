@@ -10,6 +10,8 @@ import Link from 'next/link'
 import { ClipboardList } from '@/components/ui/icons'
 import { rankResults } from '@/lib/utils/wod-ranking'
 import { WOD_TYPE_META } from '@/lib/utils/wod-types'
+import { cn } from '@/lib/utils/cn'
+import { DESK_BODY, KpiStrip, FilterPills, DeskSearch, tableCls, thCls, tdCls } from '@/components/coach/desk-local'
 
 export default function CoachWodLivePage() {
   const { profile, activeBoxId } = useShell()
@@ -93,6 +95,11 @@ export default function CoachWodLivePage() {
   const meta = wod ? WOD_TYPE_META[wod.type] : null
   const pct = athleteCount > 0 ? Math.round((doneCount / athleteCount) * 100) : 0
 
+  // PC table filters.
+  const [show, setShow] = useState<'all' | 'done' | 'pending'>('all')
+  const [level, setLevel] = useState<'all' | 'rx+' | 'rx' | 'scaled'>('all')
+  const [query, setQuery] = useState('')
+
   if (loading) return (
     <>
       <Topbar title="En vivo" profile={profile} />
@@ -122,7 +129,7 @@ export default function CoachWodLivePage() {
   return (
     <>
       <Topbar title="En vivo" profile={profile} />
-      <div className="p-4 lg:p-6 flex flex-col gap-4 max-w-2xl mx-auto w-full">
+      <div className="p-4 lg:p-6 flex flex-col gap-4 max-w-2xl mx-auto w-full lg:hidden">
 
         <Card>
           <div className="flex items-center gap-2 mb-2 flex-wrap">
@@ -215,6 +222,107 @@ export default function CoachWodLivePage() {
           </Card>
         )}
       </div>
+
+      {/* ── PC: athletes table with filters, WOD summary on the side ── */}
+      {(() => {
+        const q = query.trim().toLowerCase()
+        const rows = [
+          ...ranked.map((r: any, idx: number) => ({ key: r.id as string, place: idx + 1, name: (r.profiles?.full_name ?? r.profiles?.email ?? 'Atleta') as string, r })),
+          ...pendingAthletes.map((m: any) => ({ key: m.id as string, place: null as number | null, name: (m.profiles?.full_name ?? 'Atleta') as string, r: null as any })),
+        ].filter(x => show === 'all' || (show === 'done' ? !!x.r : !x.r))
+          .filter(x => level === 'all' || x.r?.rx_level === level)
+          .filter(x => !q || x.name.toLowerCase().includes(q))
+        return (
+          <div className={cn('hidden lg:flex flex-col gap-4 w-full', DESK_BODY)}>
+            <KpiStrip items={[
+              { label: 'Registraron', value: <>{doneCount}<span className="text-mu text-xl"> / {athleteCount}</span></> },
+              { label: 'Avance del box', value: `${pct}%`, tone: 'text-ac' },
+              { label: 'Sin registrar', value: pendingAthletes.length, tone: pendingAthletes.length ? 'text-or' : undefined, onClick: () => setShow('pending'), active: show === 'pending' },
+              { label: 'Rx y Rx+', value: ranked.filter((r: any) => r.rx_level !== 'scaled').length, onClick: () => { setShow('done'); setLevel('all') } },
+              { label: 'Scaled', value: ranked.filter((r: any) => r.rx_level === 'scaled').length, onClick: () => { setShow('done'); setLevel('scaled') } },
+            ]} />
+            <div className="grid grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px] gap-4 items-start">
+              <div className="flex flex-col gap-3 min-w-0">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <DeskSearch value={query} onChange={setQuery} placeholder="Buscar atleta" label="Buscar atleta" className="flex-1 min-w-[200px] max-w-sm" />
+                  <FilterPills label="Estado" value={show} onChange={setShow} options={[
+                    { key: 'all', label: 'Todos', count: ranked.length + pendingAthletes.length },
+                    { key: 'done', label: 'Registrados', count: ranked.length },
+                    { key: 'pending', label: 'Pendientes', count: pendingAthletes.length },
+                  ]} />
+                  <FilterPills label="Nivel" value={level} onChange={setLevel} options={[
+                    { key: 'all', label: 'Todo nivel' }, { key: 'rx+', label: 'RX+' }, { key: 'rx', label: 'RX' }, { key: 'scaled', label: 'Scaled' },
+                  ]} />
+                </div>
+                <Card padding={false} className="overflow-hidden">
+                  <table className={tableCls}>
+                    <thead>
+                      <tr>
+                        <th className={cn(thCls, 'w-14 text-center')}>#</th>
+                        <th className={thCls}>Atleta</th>
+                        <th className={cn(thCls, 'text-right')}>Resultado</th>
+                        <th className={thCls}>Nivel</th>
+                        <th className={thCls}>Hora</th>
+                        <th className={thCls}>Notas</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map(x => (
+                        <tr key={x.key} className={cn(!x.r && 'text-mu')}>
+                          <td className={cn(tdCls, 'text-center font-display font-bold text-lg tabular-nums', x.place === 1 ? 'text-ac' : x.place && x.place <= 3 ? 'text-t' : 'text-fa')}>{x.place ?? '–'}</td>
+                          <td className={cn(tdCls, 'font-semibold')}>{x.name}</td>
+                          <td className={cn(tdCls, 'text-right font-display text-lg font-bold tabular-nums tracking-tight')}>{x.r ? x.r.result_value : <span className="text-sm font-sans font-normal text-or">Pendiente</span>}</td>
+                          <td className={tdCls}>{x.r ? <Badge color={x.r.rx_level === 'rx+' ? 'orange' : x.r.rx_level === 'scaled' ? 'blue' : 'lime'}>{String(x.r.rx_level).toUpperCase()}</Badge> : null}</td>
+                          <td className={cn(tdCls, 'tabular-nums whitespace-nowrap')}>{x.r ? new Date(x.r.recorded_at).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : ''}</td>
+                          <td className={cn(tdCls, 'text-mu max-w-[260px] truncate')} title={x.r?.notes ?? undefined}>{x.r?.notes ?? ''}</td>
+                        </tr>
+                      ))}
+                      {rows.length === 0 && <tr><td colSpan={6} className="text-center text-mu text-sm py-10">{ranked.length === 0 && show !== 'pending' ? 'Todavía nadie registra. Se actualiza solo cuando lo hagan.' : 'Nadie coincide con el filtro.'}</td></tr>}
+                    </tbody>
+                  </table>
+                </Card>
+              </div>
+
+              <aside className="bg-p rounded-[20px] p-5 sticky top-[84px] max-h-[calc(100dvh-104px)] overflow-y-auto flex flex-col gap-4" aria-label="WOD de hoy">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {meta && <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide ${meta.cls}`}>{meta.label}</span>}
+                  {wod.duration_mins && <span className="text-mu text-xs tabular-nums">{wod.duration_mins} min</span>}
+                  <span className="ml-auto flex items-center gap-1.5 text-xs font-semibold text-rd">
+                    <span className="relative flex size-2" aria-hidden><span className="absolute inset-0 rounded-full bg-rd animate-ping-slow" /><span className="relative size-2 rounded-full bg-rd" /></span> En vivo
+                  </span>
+                </div>
+                <h2 className="font-display text-[28px] leading-tight font-bold text-balance tracking-tight break-words">{wod.title}</h2>
+                {wod.description && <p className="text-mu text-sm leading-relaxed whitespace-pre-line text-pretty">{wod.description}</p>}
+                <div>
+                  <div className="h-2 rounded-full bg-p3 overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Atletas que registraron">
+                    <div className="h-full bg-ac rounded-full transition-[width] duration-500" style={{ width: `${pct}%` }} />
+                  </div>
+                  <div className="text-xs text-mu mt-1.5">
+                    {athleteCount === 0
+                      ? <>Aún no tienes atletas. Comparte el código <span className="text-ac font-bold tracking-widest">{wod.box?.invite_code}</span></>
+                      : `${doneCount} de ${athleteCount} atletas registraron`}
+                  </div>
+                </div>
+                {movements.length > 0 && (
+                  <ol className="flex flex-col gap-1.5" aria-label="Movimientos">
+                    {movements.map((m: any, idx: number) => (
+                      <li key={idx} className="flex items-center gap-3 py-2 px-3 bg-p2 rounded-xl">
+                        <span className="size-6 rounded-full bg-p3 grid place-items-center text-xs font-bold text-mu tabular-nums flex-shrink-0">{idx + 1}</span>
+                        <div className="flex-1 min-w-0">
+                          <div className="font-semibold text-sm truncate">{m.name}</div>
+                          {m.weight && <div className="text-xs text-mu">{m.weight}</div>}
+                        </div>
+                        <span className="font-display font-bold tabular-nums tracking-tight">{m.sets > 1 ? `${m.sets}×` : ''}{m.reps}</span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                <Link href="/coach/publish-wod" className="h-10 rounded-full bg-p2 text-sm font-bold grid place-items-center hover:bg-p3">Editar WOD</Link>
+              </aside>
+            </div>
+          </div>
+        )
+      })()}
     </>
   )
 }

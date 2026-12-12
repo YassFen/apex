@@ -173,12 +173,12 @@ export function RMCalcView({ profile, lifts }: { profile: Profile; lifts: CalcLi
           options={[['kg', 'kg'], ['lb', 'lb']] as const} />
       } />
 
-      <div className="p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-2 gap-4 max-w-5xl mx-auto w-full items-start overflow-x-hidden">
-        <div className="flex flex-col gap-4 min-w-0">
+      <div className="p-4 lg:p-6 lg:px-8 xl:px-10 grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-12 gap-4 lg:gap-5 max-w-5xl lg:max-w-none 2xl:max-w-[1600px] mx-auto w-full items-start overflow-x-hidden">
+        <div className="flex flex-col gap-4 min-w-0 xl:col-span-4">
           {/* 1 · Movement */}
           <Card padding={false} className="p-4">
             <h2 className="text-xs font-semibold text-mu mb-2">1 · ¿Qué levantas?</h2>
-            <div className="flex gap-2 overflow-x-auto -mx-4 px-4 pb-1 scrollbar-none" role="group" aria-label="Elegir ejercicio">
+            <div className="flex gap-2 overflow-x-auto -mx-4 px-4 pb-1 scrollbar-none lg:flex-wrap lg:overflow-visible lg:mx-0 lg:px-0" role="group" aria-label="Elegir ejercicio">
               {lifts.map(l => {
                 const on = l.movementId === liftId
                 return (
@@ -268,7 +268,7 @@ export function RMCalcView({ profile, lifts }: { profile: Profile; lifts: CalcLi
               <h2 className="text-xs font-semibold text-mu">3 · ¿Qué porcentaje hoy?</h2>
               <div className="font-display text-4xl font-bold text-ac leading-none tracking-tight tabular-nums">{pct}%</div>
             </div>
-            <div className="flex gap-1.5 overflow-x-auto -mx-4 px-4 pb-1 scrollbar-none">
+            <div className="flex gap-1.5 overflow-x-auto -mx-4 px-4 pb-1 scrollbar-none lg:flex-wrap lg:overflow-visible lg:mx-0 lg:px-0">
               {PCT_QUICK.map(p => (
                 <button key={p} type="button" onClick={() => setPct(p)} aria-pressed={pct === p}
                   className={cn('flex-shrink-0 min-h-[44px] min-w-[56px] px-3 rounded-full text-sm font-bold tabular-nums transition-colors',
@@ -284,7 +284,7 @@ export function RMCalcView({ profile, lifts }: { profile: Profile; lifts: CalcLi
             <div className="grid grid-cols-2 gap-2.5 mt-3">
               <div className="p-4 rounded-[20px] bg-p2 min-w-0">
                 <div className="text-xs font-semibold text-mu mb-1.5">Carga por lado</div>
-                <div className="font-display text-5xl font-bold leading-none tracking-tight tabular-nums">
+                <div className="font-display text-5xl xl:text-6xl font-bold leading-none tracking-tight tabular-nums">
                   {has ? fmt(side) : '—'}<span className="text-base text-mu font-bold ml-1">{unit}</span>
                 </div>
                 <div className="text-[11px] text-mu mt-1">sin la barra</div>
@@ -314,15 +314,15 @@ export function RMCalcView({ profile, lifts }: { profile: Profile; lifts: CalcLi
           </Card>
         </div>
 
-        <div className="flex flex-col gap-4 min-w-0">
+        <div className="flex flex-col gap-4 min-w-0 xl:contents">
           {!has && (
-            <Card className="text-center py-10 text-mu text-sm">
+            <Card className="xl:col-span-8 text-center py-10 text-mu text-sm">
               Elige un ejercicio o escribe un peso para ver la carga y los discos.
             </Card>
           )}
 
           {has && (
-            <Card padding={false} className="p-4 overflow-hidden">
+            <Card padding={false} className="p-4 overflow-hidden xl:col-span-4">
               <h2 className="text-xs font-semibold text-mu mb-2">4 · Discos</h2>
               <div className="flex gap-1.5" role="group" aria-label="Barra">
                 {BARS[unit].map((b, i) => (
@@ -351,7 +351,7 @@ export function RMCalcView({ profile, lifts }: { profile: Profile; lifts: CalcLi
 
               <Barbell plates={plates} unit={unit} />
 
-              <p className="text-center font-display text-2xl font-bold tracking-tight">
+              <p className="text-center font-display text-2xl xl:text-3xl font-bold tracking-tight">
                 {plates.length ? <>Cargar por lado: {groupPlates(plates)}</> : 'Solo la barra'}
               </p>
               {leftover > 0 && <p className="text-center text-or text-xs mt-2">Faltan {fmt(leftover)} {unit} que no se pueden cargar con los discos estándar.</p>}
@@ -359,7 +359,7 @@ export function RMCalcView({ profile, lifts }: { profile: Profile; lifts: CalcLi
           )}
 
           {has && (
-            <Card padding={false} className="overflow-hidden">
+            <Card padding={false} className="overflow-hidden xl:col-span-4">
               <div className="p-4 pb-2">
                 <h2 className="text-xs font-semibold text-mu">Porcentajes · carga por lado</h2>
               </div>

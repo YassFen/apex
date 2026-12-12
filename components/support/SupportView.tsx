@@ -29,8 +29,8 @@ export function SupportView({ profile, tickets, missing, openNew, from }: { prof
   return (
     <>
       <Topbar title="Ayuda" profile={profile} />
-      <div className="p-4 lg:p-6 grid grid-cols-1 gap-4 max-w-2xl w-full">
-        <div className="rounded-[22px] bg-p p-5 flex flex-col gap-3">
+      <div className="p-4 lg:p-6 lg:px-8 xl:px-10 grid grid-cols-1 gap-4 max-w-2xl lg:max-w-none 2xl:max-w-[1600px] w-full lg:grid-cols-12 lg:gap-8 lg:items-start">
+        <div className="rounded-[22px] bg-p p-5 flex flex-col gap-3 lg:hidden">
           <div className="flex items-center gap-3">
             <span className="size-12 rounded-2xl bg-bl/15 text-bl grid place-items-center flex-shrink-0"><Lifebuoy size={26} weight="duotone" aria-hidden /></span>
             <div>
@@ -43,7 +43,8 @@ export function SupportView({ profile, tickets, missing, openNew, from }: { prof
           {missing && <p className="text-xs text-or">El envío de mensajes estará disponible muy pronto.</p>}
         </div>
 
-        {tickets.length > 0 && <h2 className="text-xs font-semibold text-mu mt-2">Tus mensajes</h2>}
+        <div className="contents lg:flex lg:flex-col lg:gap-4 lg:col-span-7 lg:row-start-1 lg:min-w-0">
+        {tickets.length > 0 ? <h2 className="text-xs font-semibold text-mu mt-2">Tus mensajes</h2> : <p className="hidden lg:block text-sm text-mu">Aún no has enviado mensajes. Cuando lo hagas, verás aquí las respuestas del equipo.</p>}
         <ul className="flex flex-col gap-3">
           {tickets.map(t => {
             const kind = TICKET_KINDS.find(k => k.k === t.kind)
@@ -70,6 +71,11 @@ export function SupportView({ profile, tickets, missing, openNew, from }: { prof
             )
           })}
         </ul>
+        </div>
+        <div className="hidden lg:block lg:col-span-5 lg:row-start-1 lg:sticky lg:top-20">
+          <SupportSheet inline open onClose={() => {}} userId={profile.id} boxId={activeBoxId} from={from} />
+          {missing && <p className="text-xs text-or mt-2">El envío de mensajes estará disponible muy pronto.</p>}
+        </div>
       </div>
       <SupportSheet open={sheet} onClose={() => setSheet(false)} userId={profile.id} boxId={activeBoxId} from={from} />
     </>

@@ -24,6 +24,7 @@ import { CheckinCard } from '@/components/wellness/CheckinCard'
 import { playSound } from '@/lib/utils/sound'
 import { cn } from '@/lib/utils/cn'
 import type { PersonLite } from '@/components/manage/ScheduleView'
+import { DESK_BODY, SidePanel, useIsDesktop } from '@/components/coach/desk-local'
 import type { Profile, Box, ClassSlot, ClassOverride, ClassBooking, CoachIssue, Membership } from '@/lib/types/database'
 
 const REASONS: Record<string, string> = {
@@ -200,11 +201,36 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
   const activeSlots = slots.filter(s => s.is_active)
   const openSession = sessions.find(s => s.key === open) ?? null
   const detailSession = sessions.find(s => s.key === detail) ?? null
+  // On PC the class sheet and the roster open in a side panel next to the week grid.
+  const isDesk = useIsDesktop()
+
+  const sheets = (
+    <>
+      {detailSession && box && !coachView && (() => {
+        const mine = myStatus(detailSession)
+        const isStarted = started(detailSession)
+        const st = classState(detailSession, mine, isStarted)
+        return (
+          <ClassSheet key={detailSession.key} s={detailSession} box={box} state={st} busy={busy === detailSession.key} inline={isDesk}
+            coachName={nameOf(detailSession.coachId)} attendees={attendeesOf(detailSession)} me={me}
+            action={actionOf(detailSession, st, isStarted)} onClose={() => setDetail(null)} />
+        )
+      })()}
+
+      {openSession && box && (
+        <RosterSheet key={openSession.key} box={box} me={me} s={openSession} people={people} started={started(openSession)} inline={isDesk}
+          bookings={bookings.filter(b => b.slot_id === openSession.slotId && b.class_date === openSession.date && b.status !== 'cancelled')}
+          issue={issues.find(i => i.slot_id === openSession.slotId && i.class_date === openSession.date) ?? null}
+          onClose={() => setOpen(null)} />
+      )}
+    </>
+  )
+  const panelOpen = !!((detailSession && !coachView) || openSession)
 
   return (
     <>
       <Topbar title={coachView ? 'Mis clases' : 'Clases'} profile={profile} />
-      <div className="p-4 lg:p-6 grid grid-cols-1 gap-5 max-w-2xl w-full">
+      <div className={cn('p-4 lg:p-6 grid grid-cols-1 gap-5 max-w-2xl w-full', DESK_BODY)}>
         <BoxTabs boxes={boxes} current={box?.id ?? ''} base="/classes" />
         {missing && <MigrationNotice />}
         {askCheckin && !coachView && <CheckinCard userId={me} today={today} />}
@@ -244,6 +270,7 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
               <Segmented id="classes-scope" value={scope} onChange={setScope} options={[['mine', 'Mis clases'], ['all', 'Todas las clases']]} />
             )}
 
+            <div className="contents lg:hidden">
             <DayStrip days={strip} selected={day} onSelect={d => { playSound('tick'); setDay(d) }} />
 
             <SectionHeader title={day === today ? 'Hoy' : (() => { const t = formatDateOnly(day, { weekday: 'long', day: 'numeric', month: 'short' }); return t.charAt(0).toUpperCase() + t.slice(1) })()} />
@@ -295,27 +322,66 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
               })}
             </ul>
             {!coachView && <p className="text-xs text-mu text-center text-pretty">Toca una clase para ver quiénes van y añadirla a tu calendario. Puedes cancelar hasta que empiece.</p>}
+            </div>
+
+            {/* ── PC: the whole week in columns; a class opens in the side panel ── */}
+            <div className={cn('hidden lg:grid gap-4 items-start grid-cols-1', panelOpen && 'xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_400px]')}>
+              <div className={cn('grid gap-2 min-w-0', dates.length > 7 ? 'grid-cols-8' : 'grid-cols-7')}>
+                {dates.map(d => {
+                  const dayList = sessions.filter(s => s.date === d && (!coachView || shownToCoach(s)))
+                  const isToday = d === today
+                  return (
+                    <section key={d} className="flex flex-col gap-2 min-w-0" aria-label={dayLong(d)}>
+                      <div className={cn('rounded-xl px-2.5 py-2 text-center', isToday ? 'bg-t text-bg' : 'bg-p')}>
+                        <div className={cn('text-xs font-semibold', isToday ? 'opacity-70' : 'text-mu')}>{isToday ? 'Hoy' : WEEKDAYS_SHORT[weekdayOf(d)]}</div>
+                        <div className="text-[22px] leading-none tabular-nums mt-0.5">{Number(d.slice(8))}</div>
+                      </div>
+                      {dayList.length === 0 && <div className="text-xs text-fa text-center py-4">Sin clases</div>}
+                      {dayList.map(s => {
+                        const mine = myStatus(s)
+                        const isStarted = started(s)
+                        const st = classState(s, mine, isStarted)
+                        const meta = STATE_META[st]
+                        const action = coachView ? null : actionOf(s, st, isStarted)
+                        const issue = issues.find(i => i.slot_id === s.slotId && i.class_date === s.date)
+                        const selected = coachView ? open === s.key : detail === s.key
+                        const openCard = () => coachView ? setOpen(selected ? null : s.key) : setDetail(selected ? null : s.key)
+                        return (
+                          <div key={s.key} role="button" tabIndex={0} onClick={openCard} aria-pressed={selected}
+                            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCard() } }}
+                            aria-label={`${s.name} ${timeLabel(s.time)}, ${meta.label}`} data-track="class-card"
+                            className={cn('rounded-xl bg-p p-2.5 cursor-pointer text-left transition-colors hover:bg-p2 flex flex-col gap-1 min-w-0',
+                              selected && 'ring-2 ring-inset ring-ac/70', s.cancelled && 'opacity-60')}>
+                            <div className="text-xs tabular-nums text-mu">{timeLabel(s.time)} · {s.durationMin} min</div>
+                            <div className="text-sm font-medium leading-tight break-words">{s.name}</div>
+                            <div className="text-xs text-mu truncate">{nameOf(s.coachId)?.split(' ')[0] ?? 'Coach por confirmar'}</div>
+                            <div className="flex items-center justify-between gap-1 mt-0.5">
+                              <span className="text-xs tabular-nums">{s.booked}/{s.capacity}</span>
+                              <span className={cn('text-[11px] font-semibold truncate', meta.tone)}>{meta.label}</span>
+                            </div>
+                            {coachView && s.waitlist > 0 && <div className="text-[11px] text-or">{s.waitlist} en espera</div>}
+                            {issue && <div className="text-[11px] text-or leading-snug">{issue.status === 'open' ? 'Esperando reemplazo' : 'Con reemplazo'}</div>}
+                            {action && (
+                              <button type="button" disabled={busy === s.key} onClick={e => { e.stopPropagation(); action.run() }}
+                                className={cn('mt-1 h-8 rounded-full text-xs font-semibold transition-transform active:scale-95 disabled:opacity-40',
+                                  action.primary ? 'bg-t text-bg' : 'bg-p2 text-t')}>
+                                {action.primary ? (st === 'full' ? 'Lista de espera' : 'Reservar') : 'Cancelar'}
+                              </button>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </section>
+                  )
+                })}
+              </div>
+              {isDesk && panelOpen && sheets}
+            </div>
           </>
         )}
       </div>
 
-      {detailSession && box && !coachView && (() => {
-        const mine = myStatus(detailSession)
-        const isStarted = started(detailSession)
-        const st = classState(detailSession, mine, isStarted)
-        return (
-          <ClassSheet key={detailSession.key} s={detailSession} box={box} state={st} busy={busy === detailSession.key}
-            coachName={nameOf(detailSession.coachId)} attendees={attendeesOf(detailSession)} me={me}
-            action={actionOf(detailSession, st, isStarted)} onClose={() => setDetail(null)} />
-        )
-      })()}
-
-      {openSession && box && (
-        <RosterSheet key={openSession.key} box={box} me={me} s={openSession} people={people} started={started(openSession)}
-          bookings={bookings.filter(b => b.slot_id === openSession.slotId && b.class_date === openSession.date && b.status !== 'cancelled')}
-          issue={issues.find(i => i.slot_id === openSession.slotId && i.class_date === openSession.date) ?? null}
-          onClose={() => setOpen(null)} />
-      )}
+      {!isDesk && sheets}
       <ConfirmDialog open={!!confirming} onClose={() => setConfirming(null)} busy={!!busy} confirmLabel="Aceptar"
         title="¿Estás seguro que deseas reservar esta clase?"
         body={confirming ? `${confirming.name} · ${dayLong(confirming.date)} · ${timeLabel(confirming.time)}.${confirming.booked >= confirming.capacity ? ' La clase está llena: quedarás en lista de espera.' : ''}` : undefined}
@@ -327,6 +393,15 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
         onConfirm={async () => { const s = cancelling; setCancelling(null); if (s) await cancel(s) }} />
     </>
   )
+}
+
+/** Bottom sheet on phones, side panel next to the week grid on PC. */
+function Sheet({ inline, onClose, eyebrow, title, subtitle, children }: {
+  inline?: boolean; onClose: () => void; eyebrow: string; title: string; subtitle: string; children: React.ReactNode
+}) {
+  return inline
+    ? <SidePanel eyebrow={eyebrow} title={title} sub={subtitle} onClose={onClose}>{children}</SidePanel>
+    : <Modal open onClose={onClose} eyebrow={eyebrow} title={title} subtitle={subtitle}>{children}</Modal>
 }
 
 /** Up to four faces and "y N más". */
@@ -344,8 +419,8 @@ function AttendeeFaces({ people }: { people: PersonLite[] }) {
 }
 
 /** Athlete: one class in detail. Who is going, the one action, and "Añadir al calendario" once booked. */
-function ClassSheet({ s, box, state, busy, coachName, attendees, me, action, onClose }: {
-  s: Session; box: Box; state: ClassState; busy: boolean; coachName: string | null; me: string
+function ClassSheet({ s, box, state, busy, coachName, attendees, me, action, onClose, inline }: {
+  s: Session; box: Box; state: ClassState; busy: boolean; coachName: string | null; me: string; inline?: boolean
   attendees: { going: PersonLite[]; waiting: PersonLite[] }
   action: { label: string; run: () => void; primary: boolean } | null
   onClose: () => void
@@ -359,7 +434,7 @@ function ClassSheet({ s, box, state, busy, coachName, attendees, me, action, onC
     </li>
   )
   return (
-    <Modal open onClose={onClose} eyebrow={dayLong(s.date)} title={`${timeLabel(s.time)} · ${s.name}`}
+    <Sheet inline={inline} onClose={onClose} eyebrow={dayLong(s.date)} title={`${timeLabel(s.time)} · ${s.name}`}
       subtitle={`${coachName ?? 'Coach por confirmar'} · ${s.durationMin} min · ${s.booked} de ${s.capacity} cupos`}>
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-2">
@@ -401,13 +476,13 @@ function ClassSheet({ s, box, state, busy, coachName, attendees, me, action, onC
           </div>
         )}
       </div>
-    </Modal>
+    </Sheet>
   )
 }
 
 /** Coach: who is coming, take attendance, add a walk-in, or report that you can't teach it. */
-function RosterSheet({ box, me, s, people, bookings, issue, started, onClose }: {
-  box: Box; me: string; s: Session; people: PersonLite[]; bookings: ClassBooking[]; issue: CoachIssue | null; started: boolean; onClose: () => void
+function RosterSheet({ box, me, s, people, bookings, issue, started, onClose, inline }: {
+  box: Box; me: string; s: Session; people: PersonLite[]; bookings: ClassBooking[]; issue: CoachIssue | null; started: boolean; onClose: () => void; inline?: boolean
 }) {
   const router = useRouter()
   const { fire } = useToast()
@@ -451,7 +526,7 @@ function RosterSheet({ box, me, s, people, bookings, issue, started, onClose }: 
 
   return (
     <>
-      <Modal open onClose={onClose} eyebrow={`${WEEKDAYS[weekdayOf(s.date)]} ${formatDateOnly(s.date, { day: 'numeric', month: 'long' })}`} title={`${s.time} · ${s.name}`}
+      <Sheet inline={inline} onClose={onClose} eyebrow={`${WEEKDAYS[weekdayOf(s.date)]} ${formatDateOnly(s.date, { day: 'numeric', month: 'long' })}`} title={`${s.time} · ${s.name}`}
         subtitle={`${s.booked} de ${s.capacity} inscritos${canMark ? '. Marca quién vino.' : ''}`}>
         <div className="flex flex-col gap-4">
           {canMark && pending.length > 0 && (
@@ -507,7 +582,7 @@ function RosterSheet({ box, me, s, people, bookings, issue, started, onClose }: 
             )
           )}
         </div>
-      </Modal>
+      </Sheet>
 
       <ConfirmDialog open={withdrawing} onClose={() => setWithdrawing(false)} busy={busy} confirmLabel="Retirar aviso" title="¿Sí puedes dar la clase?"
         body="Se retira tu aviso y la administración deja de buscar reemplazo."

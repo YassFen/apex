@@ -14,6 +14,7 @@ import { useToast } from '@/components/ui/Toast'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ChevronDown, ChevronUp, Plus, Trash2, Check, Send, Copy, FileText, Settings2, Dumbbell, Pencil, Eye, EyeOff, CalendarClock } from '@/components/ui/icons'
 import type { Profile, Box, Movement, MovementCategory } from '@/lib/types/database'
+import { DESK_BODY } from '@/components/coach/desk-local'
 
 type WodType = 'fortime' | 'amrap' | 'emom' | 'tabata' | 'strength'
 
@@ -372,7 +373,8 @@ export function PublishWodPanel({
     <>
       <Topbar title="WOD" profile={profile} />
 
-      <div className="p-4 lg:p-6 max-w-3xl mx-auto flex flex-col gap-4 w-full">
+      <div className={cn('p-4 lg:p-6 max-w-3xl mx-auto w-full lg:grid lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_460px] lg:gap-8 lg:items-start', DESK_BODY)}>
+       <div className="flex flex-col gap-4 min-w-0">
         <DayStrip date={date} today={today} scheduled={scheduled} aheadDays={aheadDays} boxId={box.id} />
 
         <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -609,7 +611,8 @@ export function PublishWodPanel({
             </div>
           </Step>
 
-          {/* ── STEP 3: Publicar ── */}
+          {/* ── STEP 3: Publicar (phone; on PC the sticky bar below does it) ── */}
+          <div className="lg:hidden">
           <Step
             n={3} title="Publicar" sub="Comparte el WOD con tu box"
             icon={<FileText size={14} />}
@@ -645,9 +648,93 @@ export function PublishWodPanel({
               </Button>
             </div>
           </Step>
+          </div>
+
+          {/* ── PC: sticky publish bar ── */}
+          <div className="hidden lg:flex sticky bottom-0 z-10 -mx-1 px-1 py-3 bg-bg items-center gap-3 border-t border-[var(--ln)]">
+            {date > today ? (
+              <div role="radiogroup" aria-label="Cuándo lo ven los atletas" className="flex gap-1 p-1 rounded-full bg-p">
+                {([[false, EyeOff, 'Revelar ese día'], [true, Eye, 'Mostrar desde ya']] as const).map(([v, Icon, label]) => (
+                  <button key={label} type="button" role="radio" aria-checked={showEarly === v} onClick={() => setShowEarly(v)}
+                    className={cn('h-10 px-3.5 rounded-full text-sm font-semibold inline-flex items-center gap-1.5 transition-colors', showEarly === v ? 'bg-ac/15 text-ac' : 'text-mu hover:text-t')}>
+                    <Icon size={15} aria-hidden />{label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="text-sm text-mu min-w-0 truncate">
+                {step1Done ? `${WOD_TYPE_INFO[type].label} · ${wodMovs.filter(m => m.name).length} movimiento(s)` : 'Ponle un título para publicar'}
+              </div>
+            )}
+            <div className="ml-auto flex items-center gap-2">
+              <Button type="button" variant="secondary" onClick={handleExportText}>
+                <Copy size={14} strokeWidth={2.2} /> Copiar para WhatsApp
+              </Button>
+              <Button type="submit" disabled={busy} className="min-w-[220px]">
+                {date <= today ? <Send size={16} strokeWidth={2.2} /> : <CalendarClock size={16} strokeWidth={2.2} />}
+                {busy ? 'Guardando…'
+                  : isToday ? (todayWod ? 'Actualizar WOD en vivo' : 'Publicar WOD en vivo')
+                  : isPast ? 'Guardar WOD de ayer'
+                  : (todayWod ? 'Actualizar WOD programado' : 'Programar WOD')}
+              </Button>
+            </div>
+          </div>
         </form>
+       </div>
+
+        {/* ── PC: live preview of what athletes see + the WhatsApp text ── */}
+        <WodPreview title={title} type={type} duration={duration} desc={desc} movs={wodMovs.filter(m => m.name)} date={date} today={today}
+          text={buildWodText({ title, type, duration, desc, movs: wodMovs.filter(m => m.name), boxName: box.name, day: date })}
+          onCopy={handleExportText} />
       </div>
     </>
+  )
+}
+
+// ── PC preview: the WOD as athletes will see it, and the text for WhatsApp ──────
+function WodPreview({ title, type, duration, desc, movs, date, today, text, onCopy }: {
+  title: string; type: WodType; duration: string; desc: string; movs: WodMovement[]; date: string; today: string; text: string; onCopy: () => void
+}) {
+  const info = WOD_TYPE_INFO[type]
+  const used = SECTIONS.filter(s => movs.some(m => m.section === s.key))
+  let n = 0
+  return (
+    <aside className="hidden lg:flex flex-col gap-4 sticky top-[84px] max-h-[calc(100dvh-104px)] overflow-y-auto" aria-label="Vista previa">
+      <div className="text-xs font-semibold text-mu flex items-center gap-1.5"><Eye size={14} aria-hidden /> Así lo verán tus atletas</div>
+      <div className="bg-p rounded-[20px] p-5">
+        <div className="flex items-center gap-2 mb-2 flex-wrap">
+          <span className={cn('px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide border', info.cls)}>{info.label}</span>
+          {duration && <span className="text-mu text-xs tabular-nums">{duration} min</span>}
+          <span className="ml-auto text-xs text-mu first-letter:uppercase">{relativeDayLabel(date, today)}</span>
+        </div>
+        <h3 className={cn('font-display text-[28px] leading-tight font-bold tracking-tight text-balance break-words', !title && 'text-fa')}>{title || 'Nombre del WOD'}</h3>
+        {desc && <p className="text-mu text-sm leading-relaxed whitespace-pre-line mt-2 text-pretty">{desc}</p>}
+        {movs.length === 0 ? (
+          <p className="mt-4 text-sm text-fa">Los movimientos que agregues aparecen aquí.</p>
+        ) : used.map(s => (
+          <div key={s.key} className="mt-4">
+            {used.length > 1 && <div className="text-xs font-semibold text-mu mb-2">{s.title}</div>}
+            <ol className="flex flex-col gap-1.5">
+              {movs.filter(m => m.section === s.key).map((m, i) => (
+                <li key={i} className="flex items-center gap-3 py-2 px-3 bg-p2 rounded-xl">
+                  <span className="size-6 rounded-full bg-p3 grid place-items-center text-xs font-bold text-mu tabular-nums flex-shrink-0">{++n}</span>
+                  <span className="text-sm font-semibold min-w-0 flex-1 break-words">{formatMovDisplay(m)}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ))}
+      </div>
+      <div className="bg-p rounded-[20px] p-5">
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <div className="text-xs font-semibold text-mu">Texto para WhatsApp</div>
+          <button type="button" onClick={onCopy} className="h-8 px-3 rounded-full bg-p2 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-p3">
+            <Copy size={13} aria-hidden /> Copiar
+          </button>
+        </div>
+        <pre className="text-[13px] leading-relaxed whitespace-pre-wrap break-words font-sans text-t/90 bg-p2 rounded-xl p-3.5 select-all">{text}</pre>
+      </div>
+    </aside>
   )
 }
 

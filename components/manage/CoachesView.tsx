@@ -16,6 +16,8 @@ import { WEEKDAYS, WEEKDAYS_SHORT, WEEK_ORDER, buildSessions, coachLoad, hasStar
 import { friendlyError } from '@/lib/utils/errors'
 import { cn, roleLabel } from '@/lib/utils/cn'
 import type { PersonLite } from '@/components/manage/ScheduleView'
+import { DeskAction, DeskHeader, KpiStrip, Module, deskPage, tableWrap, tdCls, thCls } from '@/components/manage/desk-kit'
+import { CompareBars } from '@/components/manage/charts'
 import type { Profile, Box, ClassSlot, ClassOverride, ClassBooking, CoachIssue } from '@/lib/types/database'
 
 export function CoachesView({ profile, box, boxes, today, period, from, to, coaches, slots, overrides, bookings, issues, missing }: {
@@ -43,7 +45,137 @@ export function CoachesView({ profile, box, boxes, today, period, from, to, coac
   return (
     <>
       <Topbar title="Coaches" profile={profile} backHref={null} />
-      <div className="p-4 lg:p-6 grid grid-cols-1 gap-4 max-w-3xl w-full">
+
+      {/* Desktop: table of coaches, chart and notices side by side */}
+      <div className={deskPage}>
+        <DeskHeader eyebrow={box.name} title="Coaches"
+          sub={period === 'month' ? formatDateOnly(from, { month: 'long', year: 'numeric' }) : `${formatDateOnly(from, { day: 'numeric', month: 'short' })} – ${formatDateOnly(to, { day: 'numeric', month: 'short' })}`}
+          actions={<>
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-p">
+              {(['week', 'month'] as const).map(p => (
+                <Link key={p} href={q(p, today)} aria-current={period === p} className={cn('h-8 px-4 rounded-full text-sm font-bold grid place-items-center', period === p ? 'bg-t text-bg' : 'text-mu hover:text-t')}>
+                  {p === 'week' ? 'Semana' : 'Mes'}
+                </Link>
+              ))}
+            </div>
+            <Link href={q(period, step(-1))} aria-label="Anterior" className="size-10 rounded-full bg-p hover:bg-p2 grid place-items-center"><CaretLeft size={16} weight="bold" /></Link>
+            <Link href={q(period, step(1))} aria-label="Siguiente" className="size-10 rounded-full bg-p hover:bg-p2 grid place-items-center"><CaretRight size={16} weight="bold" /></Link>
+            <DeskAction href={`/manage/schedule${boxes.length > 1 ? `?box=${box.id}` : ''}`}>Ver horarios</DeskAction>
+          </>} />
+        <BoxTabs boxes={boxes} current={box.id} base="/manage/coaches" />
+        {missing && <MigrationNotice />}
+        <KpiStrip items={[
+          { label: 'Coaches', value: coaches.length, hint: idle.length && slots.length ? `${idle.length} sin clases asignadas` : undefined },
+          { label: 'Horas dadas', value: hoursLabel(totalHours), hint: `de ${hoursLabel(plannedHours)} programadas` },
+          { label: 'Clases', value: sessions.filter(s => !s.cancelled).length, hint: `${sessions.filter(s => !s.cancelled && hasStarted(s, today, now)).length} ya dadas` },
+          { label: 'Clases sin coach', value: unassigned.length, tone: unassigned.length ? 'text-rd' : undefined, hint: 'por venir' },
+          { label: 'Avisos abiertos', value: openIssues.length, tone: openIssues.length ? 'text-rd' : undefined },
+        ]} />
+        <div className="grid grid-cols-12 gap-3.5 items-start">
+          <div className="col-span-12 xl:col-span-8 min-w-0">
+            {coaches.length === 0 ? (
+              <Empty icon={<ChalkboardTeacher size={26} />} title="Aún no hay coaches" body="Abre la ficha de una persona en Personas y cámbiale el rol a Coach." />
+            ) : (
+              <div className={tableWrap}>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr>
+                      <th scope="col" className={thCls}>Coach</th>
+                      <th scope="col" className={cn(thCls, 'text-right')}>Horas dadas / programadas</th>
+                      <th scope="col" className={cn(thCls, 'text-right')}>Clases</th>
+                      <th scope="col" className={cn(thCls, 'text-right')}>Asistentes</th>
+                      <th scope="col" className={cn(thCls, 'text-right')}>Avisos</th>
+                      <th scope="col" className={thCls}>Semana fija</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {coaches.map(c => {
+                      const l = load.get(c.id) ?? { hours: 0, classes: 0, athletes: 0 }
+                      const pl = planned.get(c.id) ?? { hours: 0, classes: 0, athletes: 0 }
+                      const mine = slots.filter(x => x.is_active && x.coach_id === c.id)
+                      const weekly = mine.reduce((a, x) => a + x.duration_min / 60, 0)
+                      const notices = issues.filter(i => i.coach_id === c.id && i.status === 'open' && i.class_date >= today).length
+                      return (
+                        <tr key={c.id} className="border-t border-[var(--ln)]">
+                          <td className={tdCls}>
+                            <Link href={`/manage/members/${c.id}${boxes.length > 1 ? `?box=${box.id}` : ''}`} data-track-off className="flex items-center gap-3 min-w-0 group">
+                              <Avatar name={c.name} src={c.avatar} size={34} />
+                              <span className="min-w-0">
+                                <span className="block font-semibold truncate group-hover:underline">{c.name}</span>
+                                <span className="block text-xs text-mu">{roleLabel(c.role)} · {hoursLabel(weekly)} por semana</span>
+                              </span>
+                            </Link>
+                          </td>
+                          <td className={cn(tdCls, 'text-right')}>
+                            <div className="tabular-nums"><span className="font-semibold">{hoursLabel(l.hours)}</span> <span className="text-mu">/ {hoursLabel(pl.hours)}</span></div>
+                            <div className="relative h-1.5 rounded-full bg-p3 overflow-hidden mt-1.5 ml-auto w-28">
+                              <div className="absolute inset-y-0 left-0 rounded-full bg-ac/30" style={{ width: `${(pl.hours / maxHours) * 100}%` }} />
+                              <div className="absolute inset-y-0 left-0 rounded-full bg-ac" style={{ width: `${(l.hours / maxHours) * 100}%` }} />
+                            </div>
+                          </td>
+                          <td className={cn(tdCls, 'text-right tabular-nums')}>{l.classes}<span className="text-mu"> / {pl.classes}</span></td>
+                          <td className={cn(tdCls, 'text-right tabular-nums')}>{l.athletes}</td>
+                          <td className={cn(tdCls, 'text-right tabular-nums', notices ? 'text-rd font-semibold' : 'text-mu')}>{notices}</td>
+                          <td className={tdCls}>
+                            {mine.length === 0 ? <span className="text-xs text-or">Sin horarios</span> : (
+                              <div className="flex flex-wrap gap-1 max-w-[260px]">
+                                {WEEK_ORDER.flatMap(d => mine.filter(x => x.weekday === d).map(x => (
+                                  <span key={x.id} title={x.name} className="h-6 px-1.5 rounded-md bg-ac/15 text-ac text-[10px] font-bold grid place-items-center tabular-nums whitespace-nowrap">{WEEKDAYS_SHORT[d]} {hhmm(x.start_time)}</span>
+                                )))}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+          <div className="col-span-12 xl:col-span-4 flex flex-col gap-3.5 min-w-0">
+            <Module span={12} title="Avisos: no pueden dar clase" sub={openIssues.length ? 'Asigna quién cubre o cancela ese día.' : undefined}>
+              {openIssues.length === 0 ? <p className="text-sm text-mu flex items-center gap-2"><CheckCircle size={16} weight="fill" className="text-gr" /> Ninguno abierto.</p> : (
+                <ul className="flex flex-col gap-2">
+                  {openIssues.map(i => {
+                    const sl = slotOf(i.slot_id)
+                    return (
+                      <li key={i.id} className="p-3 rounded-xl bg-rd/10 flex items-center gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-semibold">{nameOf(i.coach_id)}</div>
+                          <div className="text-xs text-mu">{WEEKDAYS_SHORT[weekdayOf(i.class_date)]} {formatDateOnly(i.class_date, { day: 'numeric', month: 'short' })}{sl ? ` · ${hhmm(sl.start_time)}` : ''}{i.reason ? ` · ${i.reason}` : ''}</div>
+                        </div>
+                        <Button size="sm" onClick={() => setResolving(i)}>Reemplazo</Button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+              {unassigned.length > 0 && <p className="text-xs text-or">{unassigned.length} {unassigned.length === 1 ? 'clase sin coach' : 'clases sin coach'}: {unassigned.slice(0, 4).map(x => `${WEEKDAYS_SHORT[weekdayOf(x.date)]} ${x.time}`).join(', ')}.</p>}
+            </Module>
+            {coaches.length > 0 && (
+              <Module span={12} title="Horas por coach" sub="Dadas contra programadas en el periodo.">
+                <CompareBars height={170} nowLabel="Dadas" beforeLabel="Programadas"
+                  data={coaches.map(c => ({ label: c.name.split(' ')[0], now: Math.round((load.get(c.id)?.hours ?? 0) * 10) / 10, before: Math.round((planned.get(c.id)?.hours ?? 0) * 10) / 10 }))} />
+              </Module>
+            )}
+            {doneIssues.length > 0 && (
+              <Module span={12} title="Reemplazos recientes">
+                <ul className="flex flex-col gap-1.5">
+                  {doneIssues.map(i => (
+                    <li key={i.id} className="flex items-center gap-2.5 text-sm">
+                      <CheckCircle size={16} className="text-gr flex-shrink-0" weight="fill" />
+                      <span className="min-w-0 flex-1">{formatDateOnly(i.class_date, { day: 'numeric', month: 'short' })}: {nameOf(i.coach_id).split(' ')[0]} → {i.replacement_id ? nameOf(i.replacement_id).split(' ')[0] : 'clase cancelada'}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Module>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="p-4 lg:p-6 grid grid-cols-1 gap-4 max-w-3xl w-full lg:hidden">
         <BoxTabs boxes={boxes} current={box.id} base="/manage/coaches" />
         {missing && <MigrationNotice />}
 

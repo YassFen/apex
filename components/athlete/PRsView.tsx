@@ -135,7 +135,7 @@ export function PRsView({ profile, prs }: { profile: Profile; prs: any[]; moveme
       return (
         <>
           <Topbar title="Récords" profile={profile} backHref="/prs" />
-          <div className="p-4 lg:p-6 max-w-3xl w-full mx-auto">
+          <div className="p-4 lg:p-6 lg:px-8 xl:px-10 max-w-3xl lg:max-w-none 2xl:max-w-[1600px] w-full mx-auto">
             <Card className="text-center py-12 text-mu text-sm">No encontramos ese movimiento. Vuelve a Récords para elegir otro.</Card>
           </div>
           {modals}
@@ -159,7 +159,7 @@ export function PRsView({ profile, prs }: { profile: Profile; prs: any[]; moveme
           actions={<button type="button" onClick={newRecord} aria-label="Nuevo registro"
             className="inline-flex items-center gap-1.5 h-10 px-3 sm:px-4 rounded-full bg-t text-bg text-sm font-semibold active:scale-95 transition">
             <Plus size={16} weight="bold" aria-hidden /><span className="hidden sm:inline">Nuevo registro</span></button>} />
-        <div className="p-4 lg:p-6 flex flex-col gap-4 max-w-3xl w-full mx-auto">
+        <div className="p-4 lg:p-6 lg:px-8 xl:px-10 flex flex-col gap-4 max-w-3xl lg:max-w-5xl 2xl:max-w-[1600px] w-full mx-auto">
           <MetricDetail tabs={tabs} today={today} defaultRange="all"
             info={weights
               ? { title: '¿Qué es un RM estimado?', body: 'Tu RM (repetición máxima) es el peso más alto que levantas una sola vez con buena técnica. El 3RM es el máximo para tres repeticiones. Si aún no lo probaste, la calculadora estima tu 1RM desde series más livianas con la fórmula de Epley, y la línea sube a medida que registras marcas nuevas.' }
@@ -207,7 +207,14 @@ export function PRsView({ profile, prs }: { profile: Profile; prs: any[]; moveme
         }
       />
 
-      <div className="p-4 lg:p-6 flex flex-col gap-4 max-w-3xl w-full mx-auto">
+      <div className="p-4 lg:p-6 lg:px-8 xl:px-10 flex flex-col gap-4 max-w-3xl lg:max-w-none 2xl:max-w-[1600px] w-full mx-auto">
+        {lifts.length > 0 && (
+          <div className="hidden lg:grid grid-cols-3 gap-1 rounded-2xl overflow-hidden">
+            {([['Movimientos', lifts.length], ['Registros', prs.length], ['Con récord de peso', lifts.filter(l => l.metrics.some(isWeight)).length]] as const).map(([label, n]) => (
+              <div key={label} className="bg-p px-6 py-5"><div className="text-[36px] leading-none tabular-nums">{n}</div><div className="text-sm text-mu mt-1.5">{label}</div></div>
+            ))}
+          </div>
+        )}
         <div role="tablist" aria-label="Categoría" className="flex gap-2 overflow-x-auto [scrollbar-width:none] -mx-4 px-4 lg:mx-0 lg:px-0">
           {CATEGORIES.map(c => (
             <button key={c} type="button" role="tab" aria-selected={cat === c} onClick={() => setCat(c)}
@@ -228,7 +235,7 @@ export function PRsView({ profile, prs }: { profile: Profile; prs: any[]; moveme
             </button>
           </Card>
         ) : (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 lg:gap-4">
             {visible.map(l => {
               const m = l.metrics[0]
               const rows = l.byMetric[m]

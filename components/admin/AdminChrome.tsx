@@ -66,7 +66,7 @@ export function AdminChrome({ name, openErrors, openTickets = 0, children }: { n
                 ))}
               </nav>
             </header>
-            <main className="p-4 lg:p-8 max-w-6xl w-full pb-16">{children}</main>
+            <main className="p-4 lg:p-8 xl:px-10 max-w-6xl lg:max-w-none 2xl:max-w-[1600px] w-full pb-16">{children}</main>
           </div>
         </div>
       </ToastProvider>

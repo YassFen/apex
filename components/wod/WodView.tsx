@@ -177,7 +177,7 @@ export function WodView({ profile, wod: initialWod, results: initialResults, mem
         </div>
       )}
 
-      <div className="p-4 lg:p-6 pb-[calc(60px+env(safe-area-inset-bottom)+24px)] lg:pb-6 flex flex-col gap-5 max-w-2xl mx-auto w-full">
+      <div className="p-4 lg:p-6 pb-[calc(60px+env(safe-area-inset-bottom)+24px)] lg:pb-6 flex flex-col gap-5 max-w-2xl lg:max-w-none 2xl:max-w-[1600px] lg:px-8 xl:px-10 mx-auto w-full">
         {askCheckin && isToday && <CheckinCard userId={profile.id} today={todayProp ?? todayISO()} />}
         {week.length > 0 && <DayStrip days={week} selected={selectedDate ?? week[0].date} onSelect={goDay} />}
 
@@ -210,7 +210,8 @@ export function WodView({ profile, wod: initialWod, results: initialResults, mem
             )}
           </div>
         ) : (
-          <>
+          <div className="contents lg:grid lg:grid-cols-12 lg:gap-6 xl:gap-8 lg:items-start">
+            <div className="contents lg:flex lg:flex-col lg:gap-5 lg:col-span-7">
             <section className="px-1">
               <div className="text-sm text-mu">{dayTitle}{wod.boxes?.name ? ` · ${wod.boxes.name}` : ''}</div>
               <div className="flex items-center gap-2 mt-2 flex-wrap">
@@ -218,7 +219,7 @@ export function WodView({ profile, wod: initialWod, results: initialResults, mem
                 {wod.duration_mins && <span className="px-2 py-1 rounded-md bg-p2 text-xs tabular-nums">{wod.duration_mins} min</span>}
                 {movements.length > 0 && <span className="px-2 py-1 rounded-md bg-p2 text-xs tabular-nums">{movements.length} {movements.length === 1 ? 'movimiento' : 'movimientos'}</span>}
               </div>
-              <h2 className="text-[28px] leading-tight font-semibold tracking-tight text-balance mt-3">{wod.title}</h2>
+              <h2 className="text-[28px] lg:text-[40px] leading-tight font-semibold tracking-tight text-balance mt-3">{wod.title}</h2>
             </section>
 
             {parts.map(part => (
@@ -245,9 +246,9 @@ export function WodView({ profile, wod: initialWod, results: initialResults, mem
             {muscles.length > 0 && (
               <section className="flex flex-col gap-3">
                 <SectionHeader title="Músculos" />
-                <div className="-mx-4 px-4 flex gap-3 overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <div className="-mx-4 px-4 lg:mx-0 lg:px-0 flex gap-3 overflow-x-auto lg:overflow-visible lg:grid lg:grid-cols-4 xl:grid-cols-5 snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {muscles.map(([g, n]) => (
-                    <div key={g} className="snap-start flex-shrink-0 w-[132px] rounded-2xl bg-p p-3 flex flex-col items-center">
+                    <div key={g} className="snap-start flex-shrink-0 w-[132px] lg:w-auto rounded-2xl bg-p p-3 flex flex-col items-center">
                       <BodyFigure group={g} className="h-24 w-auto text-bl" />
                       <div className="text-[15px] font-medium mt-2">{MUSCLE_LABEL[g]}</div>
                       <div className="text-xs text-mu">{n} {n === 1 ? 'movimiento' : 'movimientos'}</div>
@@ -257,6 +258,9 @@ export function WodView({ profile, wod: initialWod, results: initialResults, mem
               </section>
             )}
 
+            </div>
+
+            <div className="contents lg:flex lg:flex-col lg:gap-5 lg:col-span-5 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:pr-1">
             {myResult && (
               <div className="rounded-2xl bg-p p-4 flex items-center justify-between gap-3">
                 <div>
@@ -268,7 +272,7 @@ export function WodView({ profile, wod: initialWod, results: initialResults, mem
             )}
 
             {isToday && (!myResult || editsLeft > 0) && (
-              <div className="sticky z-20 bottom-[calc(72px+env(safe-area-inset-bottom))] lg:bottom-4 flex gap-2.5">
+              <div className="sticky z-20 bottom-[calc(72px+env(safe-area-inset-bottom))] lg:static flex gap-2.5">
                 {!myResult && timerHref && (
                   <Link href={timerHref} aria-label="Empezar con timer"
                     className="h-14 px-5 rounded-full bg-p2 text-t font-medium grid grid-flow-col place-items-center gap-2 shadow-lg active:scale-[0.96] transition-transform">
@@ -285,7 +289,8 @@ export function WodView({ profile, wod: initialWod, results: initialResults, mem
             )}
 
             <WodLeaderboard results={ranked} currentUserId={profile.id} bumps={bumps} onBump={toggleBump} />
-          </>
+            </div>
+          </div>
         )}
       </div>
 

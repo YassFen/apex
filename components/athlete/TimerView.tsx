@@ -241,15 +241,15 @@ export function TimerView({ profile, initialMode, initialMins, wodTitle }: {
     <>
       <Topbar title="Timer" profile={profile} />
 
-      <div className="p-4 lg:p-6 max-w-2xl mx-auto w-full">
+      <div className="p-4 lg:p-6 lg:px-8 xl:px-10 max-w-2xl lg:max-w-none 2xl:max-w-[1600px] mx-auto w-full lg:grid lg:grid-cols-12 lg:gap-x-10 lg:content-center lg:min-h-[calc(100dvh-96px)]">
         {wodTitle && (
-          <div className="mb-4 text-center text-sm text-mu">
+          <div className="mb-4 text-center text-sm text-mu lg:col-start-9 lg:col-span-4 lg:text-left">
             WOD de hoy: <span className="text-t font-semibold">{wodTitle}</span>
           </div>
         )}
 
         {/* Mode selector — segmented control */}
-        <div role="tablist" aria-label="Tipo de timer" className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-p mb-3">
+        <div role="tablist" aria-label="Tipo de timer" className="grid grid-cols-4 lg:grid-cols-2 gap-1 p-1 rounded-2xl bg-p mb-3 lg:col-start-9 lg:col-span-4">
           {MODES.map(m => (
             <button
               key={m.key} role="tab" aria-selected={mode === m.key}
@@ -264,11 +264,11 @@ export function TimerView({ profile, initialMode, initialMins, wodTitle }: {
             </button>
           ))}
         </div>
-        <p className="text-center text-mu text-sm mb-6 text-pretty">{currentMode.desc}</p>
+        <p className="text-center lg:text-left text-mu text-sm mb-6 text-pretty lg:col-start-9 lg:col-span-4">{currentMode.desc}</p>
 
         {/* Config */}
         {state === 'idle' && (
-          <div className={cn('grid gap-3 mb-6', mode === 'tabata' ? 'grid-cols-3' : 'grid-cols-2')}>
+          <div className={cn('grid gap-3 mb-6 lg:col-start-9 lg:col-span-4', mode === 'tabata' ? 'grid-cols-3' : 'grid-cols-2')}>
             {(mode === 'fortime' || mode === 'amrap') && (
               <>
                 <CfgBox label={mode === 'fortime' ? 'Cap · min' : 'Minutos'} val={cfg.mins} max={99}
@@ -298,6 +298,7 @@ export function TimerView({ profile, initialMode, initialMins, wodTitle }: {
           </div>
         )}
 
+        <div className="lg:col-span-8 lg:row-start-1 lg:row-span-6 lg:self-center">
         {/* Round / phase line */}
         <div className="h-8 text-center font-display text-xl tracking-[2px] tabular-nums tracking-tight" aria-live="polite">
           {mode === 'emom' && (running || state === 'paused') && (
@@ -319,10 +320,10 @@ export function TimerView({ profile, initialMode, initialMins, wodTitle }: {
         <div className="text-center my-2">
           <div
             className={cn(
-              'font-display font-bold leading-none tabular-nums transition-colors duration-200 tracking-tight',
+              '[--clock-fs:clamp(84px,26vw,160px)] lg:[--clock-fs:clamp(160px,15vw,300px)] font-display font-bold leading-none tabular-nums transition-colors duration-200 tracking-tight',
               state === 'done' ? 'text-gr' : state === 'countdown' ? 'text-or' : running ? (isRest ? 'text-bl' : 'text-ac') : 'text-t',
             )}
-            style={{ fontSize: 'clamp(84px, 26vw, 160px)', letterSpacing: '-0.02em' }}
+            style={{ fontSize: 'var(--clock-fs)', letterSpacing: '-0.02em' }}
             aria-live="off"
           >
             {state === 'countdown' ? getReady : fmt(displayMs)}
@@ -354,8 +355,10 @@ export function TimerView({ profile, initialMode, initialMins, wodTitle }: {
           </div>
         )}
 
+        </div>
+
         {/* Controls */}
-        <div className="flex gap-3 justify-center items-center flex-wrap mt-6">
+        <div className="flex gap-3 justify-center items-center flex-wrap mt-6 lg:col-start-9 lg:col-span-4">
           {state === 'countdown' ? (
             <button onClick={reset} className="h-14 px-8 rounded-full bg-p2 text-t font-display text-lg font-bold active:scale-[0.96] transition-transform tracking-tight">
               Cancelar
@@ -390,7 +393,7 @@ export function TimerView({ profile, initialMode, initialMins, wodTitle }: {
 
         {/* Result panel */}
         {state === 'done' && (
-          <div className="mt-8 p-6 rounded-2xl bg-p text-center" role="status">
+          <div className="mt-8 p-6 rounded-2xl bg-p text-center lg:col-start-9 lg:col-span-4" role="status">
             <div className="font-display text-4xl font-bold text-gr leading-none tracking-tight">¡Tiempo!</div>
             <div className="text-t mt-2 text-lg font-semibold tabular-nums">{resultLine}</div>
             {(mode === 'fortime' || mode === 'amrap') && (

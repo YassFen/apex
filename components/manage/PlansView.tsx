@@ -10,6 +10,7 @@ import { useToast } from '@/components/ui/Toast'
 import { BoxTabs, Empty, MigrationNotice, selectCls } from '@/components/manage/ui'
 import { Plus, Ticket, PencilSimple } from '@/components/ui/icons'
 import { PaymentCard, RequestsCard } from '@/components/store/AdminStore'
+import { DeskAction, DeskHeader, KpiStrip, deskPage } from '@/components/manage/desk-kit'
 import { createClient } from '@/lib/supabase/client'
 import { money, durationLabel, safePaymentUrl, type StorePlan, type PaymentInfo, type PlanRequest } from '@/lib/utils/membership'
 import { friendlyError } from '@/lib/utils/errors'
@@ -26,12 +27,14 @@ function parsePrice(raw: string): number | null {
   return Number.isFinite(n) ? Math.max(0, Math.round(n * 100) / 100) : null
 }
 
-export function PlansView({ profile, box, boxes, plans, counts, missing, storeReady = false, paymentReady = false, payment = null, requests = null, names = {} }: {
+export function PlansView({ profile, box, boxes, plans, counts, missing, storeReady = false, paymentReady = false, payment = null, requests = null, names = {}, initialNew = false }: {
   profile: Profile; box: Box; boxes: Box[]; plans: MembershipPlan[]; counts: Record<string, number>; missing: boolean
   /** 020: payment link + description per plan, box transfer details, purchase requests (null = not available). */
   storeReady?: boolean; paymentReady?: boolean; payment?: PaymentInfo | null; requests?: PlanRequest[] | null; names?: Record<string, string>
+  /** ?new=1 ("Nuevo plan" from the summary) opens the form right away. */
+  initialNew?: boolean
 }) {
-  const [editing, setEditing] = useState<MembershipPlan | 'new' | null>(null)
+  const [editing, setEditing] = useState<MembershipPlan | 'new' | null>(initialNew && !missing ? 'new' : null)
   const total = Object.values(counts).reduce((a, b) => a + b, 0)
   const active = plans.filter(p => p.is_active)
   const archived = plans.filter(p => !p.is_active)
@@ -40,11 +43,58 @@ export function PlansView({ profile, box, boxes, plans, counts, missing, storeRe
     <>
       <Topbar title="Planes" profile={profile} backHref={null} actions={
         <button type="button" onClick={() => setEditing('new')} disabled={missing} aria-label="Crear plan"
-          className="inline-flex items-center gap-1.5 h-10 px-3 sm:px-4 rounded-full bg-ac text-onac text-sm font-bold disabled:opacity-40">
+          className="lg:hidden inline-flex items-center gap-1.5 h-10 px-3 sm:px-4 rounded-full bg-ac text-onac text-sm font-bold disabled:opacity-40">
           <Plus size={16} weight="bold" aria-hidden /><span className="hidden sm:inline">Crear plan</span>
         </button>
       } />
-      <div className="p-4 lg:p-6 grid grid-cols-1 gap-4 max-w-3xl w-full">
+
+      {/* Desktop: plans as a grid of cards, purchase requests and payment details on the side */}
+      <div className={deskPage}>
+        <DeskHeader eyebrow={box.name} title="Planes" sub="Lo que vende el box. Se asignan desde la ficha de cada atleta o al aprobar una solicitud de compra."
+          actions={<DeskAction tone="primary" icon={<Plus size={16} weight="bold" aria-hidden />} onClick={() => setEditing('new')} disabled={missing}>Nuevo plan</DeskAction>} />
+        <BoxTabs boxes={boxes} current={box.id} base="/manage/plans" />
+        {missing && <MigrationNotice />}
+        <KpiStrip items={[
+          { label: 'Planes disponibles', value: active.length, hint: archived.length ? `${archived.length} archivados` : undefined },
+          { label: 'Atletas con plan vigente', value: total },
+          { label: 'Solicitudes por revisar', value: requests ? requests.filter(r => r.status === 'pending').length : '—', tone: requests?.some(r => r.status === 'pending') ? 'text-or' : undefined },
+          { label: 'Con link de pago', value: active.filter(p => safePaymentUrl((p as StorePlan).payment_url)).length, hint: `de ${active.length}` },
+        ]} />
+        <div className="grid grid-cols-12 gap-3.5 items-start">
+          <div className="col-span-12 xl:col-span-8 flex flex-col gap-3.5 min-w-0">
+            {plans.length === 0 ? (
+              <Empty icon={<Ticket size={26} />} title="Crea tu primer plan" body="Mensual ilimitado, 12 clases al mes, trimestral… Después lo asignas a cada atleta desde su ficha."
+                action={<button type="button" onClick={() => setEditing('new')} disabled={missing} className="h-12 px-6 rounded-full bg-t text-bg font-bold disabled:opacity-40">Crear plan</button>} />
+            ) : (
+              <>
+                <ul className="grid grid-cols-2 2xl:grid-cols-3 gap-3.5">
+                  {active.map(p => <PlanCard key={p.id} plan={p} count={counts[p.id] ?? 0} total={total} onEdit={() => setEditing(p)} />)}
+                  <li>
+                    <button type="button" onClick={() => setEditing('new')} disabled={missing}
+                      className="w-full h-full min-h-[180px] rounded-[20px] ring-1 ring-inset ring-[var(--ln2)] text-mu hover:text-t hover:bg-p/60 flex flex-col items-center justify-center gap-2 text-sm font-semibold disabled:opacity-40">
+                      <Plus size={20} weight="bold" aria-hidden /> Nuevo plan
+                    </button>
+                  </li>
+                </ul>
+                {archived.length > 0 && (
+                  <>
+                    <h3 className="text-xs font-semibold text-mu mt-2">Archivados · no se pueden asignar</h3>
+                    <ul className="grid grid-cols-2 2xl:grid-cols-3 gap-3.5">
+                      {archived.map(p => <PlanCard key={p.id} plan={p} count={counts[p.id] ?? 0} total={total} onEdit={() => setEditing(p)} />)}
+                    </ul>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+          <div className="col-span-12 xl:col-span-4 flex flex-col gap-3.5 min-w-0 xl:sticky xl:top-[84px]">
+            {requests && <RequestsCard requests={requests} plans={plans} names={names} />}
+            {paymentReady && <PaymentCard box={box} payment={payment} />}
+          </div>
+        </div>
+      </div>
+
+      <div className="p-4 lg:p-6 grid grid-cols-1 gap-4 max-w-3xl w-full lg:hidden">
         <BoxTabs boxes={boxes} current={box.id} base="/manage/plans" />
         {missing && <MigrationNotice />}
         {requests && <RequestsCard requests={requests} plans={plans} names={names} />}

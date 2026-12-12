@@ -2,9 +2,9 @@ import { requireAdminBox, loadPeople, loadAttendance, selectAll } from '@/lib/ut
 import { ManageHome, type ManageSummary } from '@/components/manage/ManageHome'
 import { addDaysISO, daysBetween, formatDateOnly, todayISO, toDateInput } from '@/lib/utils/dates'
 import { currentMembership, planState } from '@/lib/utils/membership'
-import { WEEKDAYS_SHORT, WEEK_ORDER, attended, buildSessions, hasStarted, isOverbooked, monthStart, nowHM, occupancy, weekdayOf, hhmm } from '@/lib/utils/schedule'
+import { WEEKDAYS_SHORT, WEEK_ORDER, attended, buildSessions, hasStarted, isOverbooked, monthStart, nowHM, occupancy, weekdayOf, weekStart, hhmm } from '@/lib/utils/schedule'
 import { isMissingTable } from '@/lib/utils/errors'
-import type { ClassBooking, ClassOverride, ClassSlot, CoachIssue, Membership } from '@/lib/types/database'
+import type { ClassBooking, ClassOverride, ClassSlot, CoachIssue, Membership, MembershipPlan } from '@/lib/types/database'
 
 const INACTIVE_DAYS = 14
 
@@ -18,7 +18,7 @@ export default async function ManagePage({ searchParams }: { searchParams: Promi
   const prevSameDay = addDaysISO(prevStart, dayN - 1)           // same day number last month
   const prevKey = prevStart.slice(0, 7), thisKey = today.slice(0, 7)
 
-  const [people, days, msRes, slotsRes, ovRes, bkRes, isRes] = await Promise.all([
+  const [people, days, msRes, slotsRes, ovRes, bkRes, isRes, plansRes, reqRes] = await Promise.all([
     loadPeople(supabase, box),
     loadAttendance(supabase, box.id, addDaysISO(today, -365), today),
     selectAll(() => supabase.from('memberships').select('*').eq('box_id', box.id).order('id')),
@@ -26,6 +26,9 @@ export default async function ManagePage({ searchParams }: { searchParams: Promi
     selectAll(() => supabase.from('class_overrides').select('*').eq('box_id', box.id).gte('class_date', prevStart).lte('class_date', addDaysISO(today, 7)).order('id')),
     selectAll(() => supabase.from('class_bookings').select('id, slot_id, class_date, user_id, status').eq('box_id', box.id).gte('class_date', prevStart).lte('class_date', addDaysISO(today, 7)).neq('status', 'cancelled').order('id')),
     supabase.from('coach_issues').select('*').eq('box_id', box.id).eq('status', 'open').gte('class_date', today),
+    // Desktop extras: plan prices (income of the month) and pending purchase requests.
+    supabase.from('membership_plans').select('id, price, currency').eq('box_id', box.id),
+    supabase.from('plan_requests').select('id').eq('box_id', box.id).eq('status', 'pending'),
   ])
   const slots = (slotsRes.data ?? []) as ClassSlot[]
   const bookings = (bkRes.data ?? []) as ClassBooking[]
@@ -116,12 +119,37 @@ export default async function ManagePage({ searchParams }: { searchParams: Promi
     cursor = monthStart(addDaysISO(cursor, -1))
   }
 
+  /* ── Income: plans assigned this month (and last month) at their plan price ── */
+  const priceOf = new Map(((plansRes.data ?? []) as Pick<MembershipPlan, 'id' | 'price' | 'currency'>[]).map(p => [p.id, p]))
+  const curCount = new Map<string, number>()
+  for (const p of priceOf.values()) if (p.price !== null) curCount.set(p.currency, (curCount.get(p.currency) ?? 0) + 1)
+  const currency = [...curCount.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'CLP'
+  const incomeIn = (key: string) => {
+    let sum = 0, priced = false
+    for (const m of ((msRes.data ?? []) as Membership[])) {
+      const p = m.plan_id ? priceOf.get(m.plan_id) : undefined
+      if (m.status === 'cancelled' || !p || p.price === null || p.currency !== currency || !toDateInput(m.created_at).startsWith(key)) continue
+      sum += Number(p.price); priced = true
+    }
+    return priced ? sum : null
+  }
+  const anyPrice = curCount.size > 0
+
+  /* ── Attendance this week against the same days of last week ── */
+  const wk = weekStart(today), wkPrev = addDaysISO(wk, -7), todayPrev = addDaysISO(today, -7)
+  let attWeek = 0, attWeekPrev = 0
+  for (const set of days.values()) for (const d of set) {
+    if (d >= wk && d <= today) attWeek++
+    else if (d >= wkPrev && d <= todayPrev) attWeekPrev++
+  }
+  const issueRows = (isRes.data ?? []) as CoachIssue[]
+
   const summary: ManageSummary = {
     monthLabel: formatDateOnly(today, { month: 'long' }),
     activeNow, totalAthletes: athletes.filter(p => p.isActive).length, coaches: coaches.length,
     attNow, attPrev, attPrevFull,
     joinedNow: joinedIn(thisKey), joinedPrev: joinedIn(prevKey), leftNow: leftIn(thisKey), leftPrev: leftIn(prevKey),
-    frozen, expiring, expired, occupancy: occ, waitlisted: waitlisted.length, noCoach: noCoach.length, issues: ((isRes.data ?? []) as CoachIssue[]).length,
+    frozen, expiring, expired, occupancy: occ, waitlisted: waitlisted.length, noCoach: noCoach.length, issues: issueRows.length,
     lowSlots: lowSlots.map(s => `${WEEKDAYS_SHORT[s.weekday]} ${hhmm(s.start_time)}`),
     away: away.map(p => ({ id: p.id, name: p.name, avatar: p.avatar, days: daysBetween(lastOf(p.id) ?? toDateInput(p.joinedAt), today) })).sort((a, b) => a.days - b.days).slice(0, 6),
     awayCount: away.length,
@@ -131,6 +159,16 @@ export default async function ManagePage({ searchParams }: { searchParams: Promi
     perCoach: [...perCoach.entries()].map(([id, value]) => ({ label: people.find(p => p.id === id)?.name ?? 'Coach', value })).sort((a, b) => b.value - a.value),
     plans: [...planCount.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value),
     evolution, hasSchedule: slots.some(s => s.is_active),
+    revenue: anyPrice ? incomeIn(thisKey) ?? 0 : null, revenuePrev: anyPrice ? incomeIn(prevKey) : null, currency,
+    pendingRequests: reqRes.error ? null : ((reqRes.data ?? []) as unknown[]).length,
+    attWeek, attWeekPrev,
+    issueItems: issueRows.slice(0, 5).map(i => {
+      const sl = slots.find(x => x.id === i.slot_id)
+      return {
+        id: i.id, coach: people.find(p => p.id === i.coach_id)?.name ?? 'Coach', reason: i.reason,
+        when: `${WEEKDAYS_SHORT[weekdayOf(i.class_date)]} ${formatDateOnly(i.class_date, { day: 'numeric', month: 'short' })}${sl ? ` · ${hhmm(sl.start_time)}` : ''}`,
+      }
+    }),
   }
 
   return <ManageHome profile={profile} box={box} boxes={boxes} s={summary} missing={isMissingTable(slotsRes.error) || isMissingTable(msRes.error)} />

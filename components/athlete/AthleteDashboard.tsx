@@ -3,11 +3,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { motion } from 'motion/react'
-import { WidgetBoard } from '@/components/home/WidgetBoard'
+import { WidgetBoard, EDIT_HOME_HREF } from '@/components/home/WidgetBoard'
+import { HeaderButton, KpiStrip, MiniGadget, MiniRing, type Kpi, type Span } from '@/components/ui/desk'
+import { leagueFor } from '@/lib/utils/progress'
+import { weekStart } from '@/lib/utils/schedule'
 import { ChallengesWidget, type ChallengeSummary } from '@/components/challenges/ChallengesWidget'
 import {
   Plus, Fire, Trophy, CaretRight, ClockCounterClockwise, Calculator, Check, Users, SlidersHorizontal,
-  DotsSixVertical, Target, Barbell, PersonSimpleRun, ArrowCounterClockwise, X,
+  Target, Barbell, PersonSimpleRun, Sparkle, ShieldStar,
 } from '@/components/ui/icons'
 import { Card } from '@/components/ui/Card'
 import { Modal } from '@/components/ui/Modal'
@@ -45,29 +48,32 @@ interface PR {
   is_pr: boolean
 }
 
-export type TodayWod = { title: string; type: string; durationMins: number | null; myResult: string | null; boxId?: string }
+export type WodMove = { name: string; reps: string; weight: string }
+export type TodayWod = { title: string; type: string; durationMins: number | null; myResult: string | null; boxId?: string; movements?: WodMove[] }
 export type TipsData = { feedback: { effort: number; pain: string; date: string }[]; recentLifts: { name: string; valueLb: number; date: string }[]; prs: PrEntry[] }
 export type GoalProgress = { id: string; movement: string; target: number; unit: string; period: string; done: number }
 
-type WidgetId = 'hero' | 'today' | 'plan' | 'nextEvent' | 'goals' | 'week' | 'highlights' | 'strength' | 'heatmap' | 'records' | 'stats' | 'links' | 'challenges' | 'tips'
+type WidgetId = 'hero' | 'today' | 'plan' | 'nextEvent' | 'goals' | 'week' | 'highlights' | 'strength' | 'heatmap' | 'records' | 'stats' | 'links' | 'challenges' | 'tips' | 'league'
 
-const WIDGETS: Record<WidgetId, { label: string; desc: string }> = {
-  hero:       { label: 'Tu estado',            desc: 'Recuperación muscular, semana y preparación' },
-  today:      { label: 'WOD de hoy',           desc: 'El WOD de tu box con su horario' },
-  plan:       { label: 'Tu plan',              desc: 'Clases que te quedan, vencimiento y tienda' },
-  nextEvent:  { label: 'Próxima competencia',  desc: 'Cuenta regresiva y preparación' },
-  challenges: { label: 'Retos',                desc: 'Retos del box en los que participas' },
-  goals:      { label: 'Metas',                desc: 'Progreso de tus metas' },
-  week:       { label: 'Esta semana',          desc: 'Días entrenados y racha' },
-  highlights: { label: 'Tus tops',             desc: 'Hasta 4 ejercicios que eliges' },
-  strength:   { label: 'Evolución de fuerza',  desc: 'Gráfico de tu 1RM en el tiempo' },
-  heatmap:    { label: 'Constancia',           desc: 'Mapa de días entrenados' },
-  records:    { label: 'Tus récords',          desc: 'Tus últimas mejores marcas' },
-  stats:      { label: 'Números',              desc: 'Registros y récords vigentes' },
-  tips:       { label: 'Consejos',             desc: 'Sugerencias según cómo vienes entrenando' },
-  links:      { label: 'Accesos rápidos',      desc: 'Historial, competencias, ejercicios, calculadora' },
+// span = default width on PC (S=3, M=4, L=6, XL=8, F=12 columns). Phones are one column.
+const WIDGETS: Record<WidgetId, { label: string; desc: string; span: Span }> = {
+  hero:       { label: 'Tu estado',            desc: 'Recuperación muscular, semana y preparación', span: 'M' },
+  today:      { label: 'WOD de hoy',           desc: 'El WOD de tu box con su horario', span: 'XL' },
+  plan:       { label: 'Tu plan',              desc: 'Clases que te quedan, vencimiento y tienda', span: 'M' },
+  nextEvent:  { label: 'Próxima competencia',  desc: 'Cuenta regresiva y preparación', span: 'M' },
+  challenges: { label: 'Retos',                desc: 'Retos del box en los que participas', span: 'M' },
+  goals:      { label: 'Metas',                desc: 'Progreso de tus metas', span: 'M' },
+  week:       { label: 'Esta semana',          desc: 'Días entrenados y racha', span: 'M' },
+  league:     { label: 'Liga',                 desc: 'Tu nivel y XP de la semana', span: 'S' },
+  highlights: { label: 'Tus tops',             desc: 'Hasta 4 ejercicios que eliges', span: 'F' },
+  strength:   { label: 'Evolución de fuerza',  desc: 'Gráfico de tu 1RM en el tiempo', span: 'XL' },
+  heatmap:    { label: 'Constancia',           desc: 'Mapa de días entrenados', span: 'M' },
+  records:    { label: 'Tus récords',          desc: 'Tus últimas mejores marcas', span: 'M' },
+  stats:      { label: 'Números',              desc: 'Registros y récords vigentes', span: 'M' },
+  tips:       { label: 'Consejos',             desc: 'Sugerencias según cómo vienes entrenando', span: 'L' },
+  links:      { label: 'Accesos rápidos',      desc: 'Historial, competencias, ejercicios, calculadora', span: 'L' },
 }
-const ORDER: WidgetId[] = ['hero', 'today', 'plan', 'nextEvent', 'challenges', 'goals', 'week', 'highlights', 'strength', 'heatmap', 'records', 'stats', 'links', 'tips']
+const ORDER: WidgetId[] = ['hero', 'today', 'plan', 'nextEvent', 'challenges', 'goals', 'week', 'highlights', 'strength', 'heatmap', 'records', 'stats', 'links', 'tips', 'league']
 
 const DEFAULT_KPI = ['Deadlift', 'Back Squat', 'Snatch', 'Clean & Jerk']
 const KPI_STORAGE_KEY = 'apex.dashboard.kpis'
@@ -94,7 +100,7 @@ function computeStreakDays(days: Set<string>): number {
   return streak
 }
 
-export function AthleteDashboard({ profile, prs, movements = [], today = null, hasBox = false, resultDates = [], nextEvent = null, hits = [], goals = [], logDates = [], goalsMissing = false, challenges = null, banners = null, tipsData, myPlan }: {
+export function AthleteDashboard({ profile, prs, movements = [], today = null, hasBox = false, resultDates = [], nextEvent = null, hits = [], goals = [], logDates = [], goalsMissing = false, challenges = null, banners = null, tipsData, myPlan, xp = null }: {
   profile: Profile; prs: PR[]; movements?: Movement[]; today?: TodayWod | null; hasBox?: boolean; resultDates?: string[]
   nextEvent?: NextEvent | null; hits?: Hit[]; goals?: GoalProgress[]; logDates?: string[]; goalsMissing?: boolean
   challenges?: ChallengeSummary[] | null
@@ -102,6 +108,8 @@ export function AthleteDashboard({ profile, prs, movements = [], today = null, h
   tipsData?: TipsData
   /** "Tu plan" widget. Undefined hides it (no box, or plans not available). */
   myPlan?: HomePlan | null
+  /** XP this week / total (league). Null hides the league widget and KPI. */
+  xp?: { week: number; total: number } | null
 }) {
   const router = useRouter()
   const { fire } = useToast()
@@ -181,18 +189,61 @@ export function AthleteDashboard({ profile, prs, movements = [], today = null, h
     activeDays: [...activeDays], todayWod: today ? { logged: !!today.myResult, boxId: today.boxId } : null,
   }) : [], [tipsData, unit, activeDays, today])
 
-  function renderWidget(id: WidgetId) {
+  /* PC: figures on top of the board */
+  const wodsThisWeek = useMemo(() => {
+    const from = weekStart(todayISO())
+    return new Set(resultDates.map(d => toDateInput(d)).filter(d => d >= from)).size
+  }, [resultDates])
+  const bestRecent = useMemo(() => {
+    const since = toDateInput(new Date(Date.now() - 45 * 86_400_000))
+    const best = prs.filter(p => p.is_pr && p.metric === '1rm')
+    return best.find(p => toDateInput(p.recorded_at) >= since) ?? best[0] ?? null
+  }, [prs])
+  const kpis: Kpi[] = [
+    { label: 'Días de racha', value: streak, href: '/league', tone: streak > 0 ? 'text-or' : undefined },
+    { label: 'WODs esta semana', value: wodsThisWeek, href: '/wod/history' },
+    { label: myPlan?.kind === 'classes' ? 'Clases que te quedan' : 'Tu plan', value: !myPlan ? '—' : myPlan.kind === 'classes' ? (myPlan.classesLeft ?? 0) : 'Libre', href: myPlan === undefined ? '/store' : '/plan' },
+    ...(xp ? [{ label: 'XP esta semana', value: xp.week, href: '/league' }] : []),
+    { label: nextEvent ? nextEvent.name : 'Próximo evento', value: nextEvent ? (nextEvent.days === 0 ? 'Hoy' : nextEvent.days) : '—', unit: nextEvent && nextEvent.days > 0 ? (nextEvent.days === 1 ? 'día' : 'días') : undefined, href: nextEvent ? `/calendar/event/${nextEvent.id}` : '/calendar' },
+    bestRecent
+      ? { label: `Mejor RM · ${bestRecent.movements?.name ?? ''}`, value: formatPrValue(bestRecent, unit).value, unit: formatPrValue(bestRecent, unit).unit, href: '/prs' }
+      : { label: 'Mejor RM reciente', value: '—', href: '/prs' },
+  ]
+
+  function renderWidget(id: WidgetId, span: Span) {
+    const wide = span === 'L' || span === 'XL' || span === 'F'
     switch (id) {
       case 'hero':
-        return <HeroRings data={heroData} onLog={() => setAddOpen(true)} onGenerate={() => setGenOpen(true)} />
+        return <HeroRings data={heroData} desk={wide ? 'wide' : 'narrow'} onLog={() => setAddOpen(true)} onGenerate={() => setGenOpen(true)} />
+      case 'league': {
+        if (!xp) return <MiniGadget icon={<ShieldStar size={16} weight="fill" aria-hidden />} title="Liga" value="—" foot="Tu nivel aparecerá pronto" href="/league" />
+        const lg = leagueFor(xp.total)
+        return (
+          <MiniGadget icon={<ShieldStar size={16} weight="fill" aria-hidden />} iconTone={cn(lg.league.ring, lg.league.tone)} title={`Liga ${lg.league.name}`}
+            value={xp.week} unit="XP" chart={<MiniRing value={lg.pct} tone={lg.league.tone} />} href="/league"
+            foot={lg.next ? `${lg.toNext} XP para ${lg.next.name}` : 'Nivel máximo'} delta={{ label: 'esta semana' }} />
+        )
+      }
       case 'today':
         return today ? (
-          <Link href={today.boxId ? `/wod?box=${today.boxId}` : '/wod'} className={cn('tap-card block rounded-[24px] p-5 relative overflow-hidden', today.myResult ? 'bg-p' : 'bg-ac text-onac')}>
+          <Link href={today.boxId ? `/wod?box=${today.boxId}` : '/wod'} className={cn('tap-card block rounded-[24px] p-5 lg:p-6 relative overflow-hidden', today.myResult ? 'bg-p' : 'bg-ac text-onac')}>
             {!today.myResult && <Fire size={130} weight="fill" className="absolute -right-6 -bottom-8 opacity-15" aria-hidden />}
             <div className="flex items-center gap-2 flex-wrap">
               <span className={cn('text-[13px] font-semibold', today.myResult ? 'text-mu' : 'opacity-80')}>WOD de hoy</span>
             </div>
-            <div className="font-display text-3xl font-bold leading-tight mt-1 text-balance max-w-[18ch] tracking-tight">{today.title}</div>
+            <div className="font-display text-3xl lg:text-[34px] font-bold leading-tight mt-1 text-balance max-w-[18ch] lg:max-w-none tracking-tight">{today.title}</div>
+            {/* PC: the movements are visible right away */}
+            {!!today.movements?.length && (
+              <ol className={cn('hidden lg:grid gap-x-6 gap-y-1.5 mt-4 relative', wide ? 'grid-cols-2' : 'grid-cols-1')}>
+                {today.movements.slice(0, wide ? 10 : 5).map((m, k) => (
+                  <li key={k} className="flex items-baseline gap-2 min-w-0 text-[15px]">
+                    <span className={cn('tabular-nums text-sm w-5 flex-shrink-0', today.myResult ? 'text-fa' : 'opacity-60')}>{k + 1}</span>
+                    <span className="font-semibold truncate">{m.name}</span>
+                    {(m.reps || m.weight) && <span className={cn('text-sm truncate', today.myResult ? 'text-mu' : 'opacity-75')}>{[m.reps, m.weight].filter(Boolean).join(' · ')}</span>}
+                  </li>
+                ))}
+              </ol>
+            )}
             {today.myResult ? (
               <div className="mt-3 flex items-center gap-2 text-sm">
                 <span className="size-6 rounded-full bg-gr/15 text-gr grid place-items-center"><Check size={14} weight="bold" aria-hidden /></span>
@@ -377,21 +428,30 @@ export function AthleteDashboard({ profile, prs, movements = [], today = null, h
 
   return (
     <>
-      <Topbar title="Inicio" profile={profile} actions={
+      <Topbar title="Inicio" profile={profile}
+        desktopTitle={`Hola, ${firstName}`}
+        subtitle={formatDateOnly(todayISO(), { weekday: 'long', day: 'numeric', month: 'long' })}
+        desktopActions={<>
+          <HeaderButton href={EDIT_HOME_HREF} icon={<SlidersHorizontal size={16} aria-hidden />}>Personalizar</HeaderButton>
+          <HeaderButton variant="primary" onClick={() => setAddOpen(true)} icon={<Plus size={16} weight="bold" aria-hidden />}>Registrar</HeaderButton>
+          <HeaderButton variant="accent" onClick={() => setGenOpen(true)} icon={<Sparkle size={16} weight="fill" aria-hidden />}>Generar WOD</HeaderButton>
+        </>}
+        actions={
         <motion.button type="button" whileTap={{ scale: 0.9 }} onClick={() => setAddOpen(true)} aria-label="Agregar registro"
-          className="size-10 rounded-full bg-ac text-onac grid place-items-center">
+          className="size-10 rounded-full bg-ac text-onac grid place-items-center lg:hidden">
           <Plus size={20} weight="bold" />
         </motion.button>
       } />
       {banners}
 
-      <div className="p-4 lg:p-6 flex flex-col gap-4 max-w-5xl w-full mx-auto">
+      <div className="p-4 lg:px-8 xl:px-10 lg:pt-3 lg:pb-10 flex flex-col gap-4 lg:gap-5 max-w-5xl lg:max-w-none w-full mx-auto">
+        <KpiStrip items={kpis} desktopOnly />
         <WidgetBoard scope="athlete" profile={profile}
           header={<>
             <p className="text-mu text-sm first-letter:uppercase">{formatDateOnly(todayISO(), { weekday: 'long', day: 'numeric', month: 'long' })}</p>
             <h2 className="font-display text-[34px] font-bold leading-tight tracking-tight">Hola, {firstName}</h2>
           </>}
-          widgets={ORDER.map(id => ({ id, ...WIDGETS[id], render: () => renderWidget(id) }))} />
+          widgets={ORDER.map(id => ({ id, ...WIDGETS[id], render: ({ span }) => renderWidget(id, span) }))} />
       </div>
 
       {/* "+": what do you want to log? */}

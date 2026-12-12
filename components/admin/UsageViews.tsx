@@ -46,7 +46,7 @@ export function OverviewView({ u }: { u: Usage }) {
         <span className="font-semibold underline">Ver</span>
       </Link>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 stagger">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 stagger lg:gap-1 lg:rounded-[20px] lg:overflow-hidden lg:[&>*]:rounded-none">
         <Stat label="Boxes" value={t.boxes} />
         <Stat label="Personas registradas" value={t.users} hint={`${t.new_7d} nuevas esta semana`} />
         <Stat label="Coaches" value={t.coaches} />
@@ -102,7 +102,7 @@ export function UsageView({ u }: { u: Usage }) {
     <>
       <PageTitle title="Uso" sub="Qué pantallas abren, qué botones tocan y en qué momento. Solo se registra el nombre de la pantalla y del botón, nunca lo que la persona escribe."
         action={<PeriodTabs days={u.days} base="/admin/usage" />} />
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-1 lg:rounded-[20px] lg:overflow-hidden lg:[&>*]:rounded-none">
         <Stat label="Visitas (sesiones)" value={u.totals.sessions} hint={`en ${u.days} días`} />
         <Stat label="Sesiones por persona" value={(u.totals.sessions / Math.max(1, u.totals.period_users ?? u.totals.mau)).toFixed(1)} hint={`${u.totals.period_users ?? u.totals.mau} personas en el periodo`} />
         <Stat label="App instalada" value={`${pct(installed, devUsers)}%`} hint="la usan desde el ícono del teléfono" />

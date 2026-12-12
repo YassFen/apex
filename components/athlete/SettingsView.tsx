@@ -11,6 +11,7 @@ import { setUsageEnabled, usageEnabled } from '@/lib/utils/telemetry'
 import { NotificationSettings } from '@/components/settings/NotificationSettings'
 import { createClient } from '@/lib/supabase/client'
 import { Topbar } from '@/components/layout/Topbar'
+import { SettingsNav } from '@/components/settings/SettingsNav'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { AthleteRadar } from '@/components/athlete/AthleteRadar'
@@ -260,7 +261,11 @@ export function SettingsView({ section, profile, memberships, movements, ownedBo
     <>
       <Topbar title={SECTION_TITLE[section]} profile={profile} backHref="/settings" />
 
-      <div className="p-4 lg:p-6 flex flex-col gap-5 max-w-2xl w-full mx-auto">
+      <div className="p-4 lg:p-6 lg:px-8 xl:px-10 w-full 2xl:max-w-[1600px] mx-auto lg:grid lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)] lg:gap-8 xl:gap-12 lg:items-start">
+      <aside className="hidden lg:block lg:sticky lg:top-20">
+        <SettingsNav profile={profile} ownsBox={profile.role === 'coach'} activeHref={`/settings/${section}`} />
+      </aside>
+      <div className="flex flex-col gap-5 max-w-2xl lg:max-w-3xl w-full mx-auto lg:mx-0 min-w-0">
         {profileErr && <Alert tone="error">{profileErr}</Alert>}
 
         {show('profile') && (
@@ -508,6 +513,7 @@ export function SettingsView({ section, profile, memberships, movements, ownedBo
             </div>
           </Card>
         )}
+      </div>
       </div>
     </>
   )

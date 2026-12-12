@@ -62,7 +62,7 @@ export function LeagueView(props: {
     return (
       <>
         <Topbar title="Liga" profile={profile} />
-        <div className="p-4 lg:p-6 grid grid-cols-1 gap-4 max-w-2xl w-full pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-6">
+        <div className="p-4 lg:p-6 lg:px-8 xl:px-10 grid grid-cols-1 gap-4 max-w-2xl lg:max-w-none 2xl:max-w-[1600px] w-full pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-6">
           <div className="flex gap-2.5 p-3.5 rounded-2xl bg-or/10 text-or text-sm">
             <Warning size={18} className="flex-shrink-0 mt-px" aria-hidden />
             <span className="text-pretty">Las ligas todavía no están disponibles. Muy pronto vas a poder sumar experiencia con cada entreno.</span>
@@ -117,7 +117,8 @@ function Loaded({ profile, progress, box, ranking, today, stats, retos }: {
   return (
     <>
       <Topbar title="Liga" profile={profile} />
-      <div className="p-4 lg:p-6 grid grid-cols-1 gap-4 max-w-2xl w-full min-w-0 pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-6">
+      <div className="p-4 lg:p-6 lg:px-8 xl:px-10 grid grid-cols-1 gap-4 max-w-2xl lg:max-w-none 2xl:max-w-[1600px] lg:mx-auto lg:grid-cols-12 lg:gap-6 lg:items-start w-full min-w-0 pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-6">
+        <div className="contents lg:flex lg:flex-col lg:gap-4 lg:min-w-0 lg:col-span-7">
         {/* Hero: current level + XP to the next one */}
         <section className="rounded-2xl bg-p p-4 flex flex-col gap-4 min-w-0">
           <div className="flex items-center gap-4 min-w-0">
@@ -199,7 +200,7 @@ function Loaded({ profile, progress, box, ranking, today, stats, retos }: {
             <SectionHeader title="Medallas" />
             <span className="text-sm text-mu tabular-nums flex-shrink-0">{earned} de {medals.length}</span>
           </div>
-          <ul className="grid grid-cols-2 min-[400px]:grid-cols-3 gap-2">
+          <ul className="grid grid-cols-2 min-[400px]:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-2">
             {shownMedals.map(m => <MedalTile key={m.a.key} m={m} />)}
           </ul>
           {board.length > 6 && (
@@ -229,6 +230,8 @@ function Loaded({ profile, progress, box, ranking, today, stats, retos }: {
           </p>
         </section>
 
+        </div>
+        <div className="contents lg:flex lg:flex-col lg:gap-4 lg:min-w-0 lg:col-span-5">
         {retos}
 
         {/* Ranking */}
@@ -322,6 +325,7 @@ function Loaded({ profile, progress, box, ranking, today, stats, retos }: {
             </div>
           </div>
         </section>
+        </div>
       </div>
     </>
   )

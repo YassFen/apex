@@ -34,7 +34,7 @@ export function StoreView({ profile, box, boxes, today, plans, payment, membersh
   return (
     <>
       <Topbar title="Tienda" profile={profile} />
-      <div className="p-4 lg:p-6 grid grid-cols-1 gap-4 max-w-3xl w-full min-w-0">
+      <div className="p-4 lg:p-6 lg:px-8 xl:px-10 grid grid-cols-1 gap-4 max-w-3xl lg:max-w-none 2xl:max-w-[1600px] w-full min-w-0">
         {box && <BoxSwitch boxes={boxes} current={box.id} base="/store" />}
         {!box ? (
           <Empty icon={<Users size={26} />} title="Aún no estás en un box" body="Únete con el código que te da tu coach y aquí verás sus planes."
@@ -63,7 +63,7 @@ export function StoreView({ profile, box, boxes, today, plans, payment, membersh
             {plans.length === 0 ? (
               <Empty icon={<Storefront size={26} />} title="Tu box aún no publica planes" body="Pregunta en recepción cómo contratar o renovar tu plan." />
             ) : (
-              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 stagger">
+              <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 lg:gap-4 stagger">
                 {plans.map(p => {
                   const waiting = pendingPlans.has(p.id)
                   return (

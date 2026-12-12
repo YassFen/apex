@@ -47,7 +47,7 @@ export function ErrorsView({ groups, me }: { groups: ErrorGroup[]; me: string })
   return (
     <>
       <PageTitle title="Errores" sub="Fallas que ocurrieron en el teléfono o computador de alguien, aunque esa persona no haya avisado. Se agrupan las que son la misma falla. Si una resuelta vuelve a aparecer, se reabre sola." />
-      <div className="grid grid-cols-3 gap-3 mb-4">
+      <div className="grid grid-cols-3 gap-3 mb-4 lg:gap-1 lg:rounded-[20px] lg:overflow-hidden lg:[&>*]:rounded-none">
         <Stat label="Sin resolver" value={openOnes.length} tone={openOnes.length ? 'text-rd' : 'text-gr'} />
         <Stat label="Personas afectadas" value={affected} />
         <Stat label="Veces en 14 días" value={groups.reduce((a, g) => a + g.count, 0)} />

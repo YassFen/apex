@@ -115,13 +115,13 @@ export function CalendarView({ profile, today, month: initialMonth, range, boxes
         )
       } />
 
-      <div className="p-4 lg:p-6 flex flex-col gap-4 max-w-5xl w-full mx-auto">
+      <div className="p-4 lg:p-6 lg:px-8 xl:px-10 flex flex-col gap-4 max-w-5xl lg:max-w-none 2xl:max-w-[1600px] w-full mx-auto">
         <BoxFilter boxes={boxes} value={boxFilter} onChange={setBoxFilter} />
         <Segmented id="cal-view" className="lg:max-w-xs" value={view} onChange={setView} options={[['week', 'Semana'], ['month', 'Mes']] as const} />
 
         {nextEvent && <NextEventHero event={nextEvent} today={today} />}
 
-        <div className="grid lg:grid-cols-[1.35fr_1fr] gap-4 items-start">
+        <div className="grid lg:grid-cols-[1.35fr_1fr] xl:grid-cols-[1.8fr_1fr] gap-4 lg:gap-6 items-start">
           {view === 'week' ? (
             <WeekStrip selected={selected} today={today} byDay={byDay} onSelect={d => { setSelected(d); if (d.slice(0, 7) !== month) setMonth(d.slice(0, 7)) }}
               onShift={n => {
@@ -181,7 +181,7 @@ export function CalendarView({ profile, today, month: initialMonth, range, boxes
                   return (
                     <button key={d} type="button" role="gridcell" aria-selected={isSel} onClick={() => setSelected(d)}
                       aria-label={`${formatDateOnly(d, { weekday: 'long', day: 'numeric', month: 'long' })}${items ? `: ${items.events.length ? `${items.events.length} evento` : ''}${items.wods.length ? ` ${items.wods.length} WOD` : ''}` : ''}`}
-                      className={cn('relative isolate h-[58px] sm:h-16 lg:h-[72px] rounded-2xl flex flex-col items-center justify-center gap-1 transition-colors',
+                      className={cn('relative isolate h-[58px] sm:h-16 lg:h-[72px] xl:h-[92px] rounded-2xl flex flex-col items-center justify-center gap-1 transition-colors',
                         outside ? 'text-fa/60' : 'text-t', !isSel && 'hover:bg-p2')}>
                       {isSel && <motion.span layoutId="cal-selected" transition={SPRING} className="absolute inset-0 -z-10 rounded-2xl bg-p2 ring-1 ring-inset ring-t/25" aria-hidden />}
                       <span className={cn('size-8 grid place-items-center rounded-full font-display text-[15px] font-semibold tabular-nums',
@@ -191,6 +191,9 @@ export function CalendarView({ profile, today, month: initialMonth, range, boxes
                       <span className="flex gap-0.5 items-center h-1.5">
                         {bars.map((c, i) => <span key={i} className={cn('h-1.5 w-1.5 sm:w-2.5 rounded-full', c)} />)}
                       </span>
+                      {(items?.events[0]?.name ?? items?.wods[0]?.title) && (
+                        <span className="hidden xl:block max-w-full truncate px-1.5 text-[11px] leading-none text-mu">{items?.events[0]?.name ?? items?.wods[0]?.title}</span>
+                      )}
                       {doneDay && <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-gr" aria-hidden />}
                     </button>
                   )
