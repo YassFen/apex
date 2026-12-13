@@ -6,7 +6,7 @@ import { Reorder, motion } from 'motion/react'
 import {
   LayoutGrid, Flame, Timer, TrendingUp, Activity, Users, ArrowLeftRight, MoreHorizontal,
   Trophy, Calculator, BarChart3, Gear, History, ChevronRight, CalendarDays, Medal, BookOpenText,
-  SlidersHorizontal, ArrowCounterClockwise, UserCircle, Storefront, CalendarCheck, Megaphone, Ticket, ChalkboardTeacher, ChartPieSlice, ShieldCheck, Lifebuoy, RectangleDashed, ShieldStar, Books,
+  SlidersHorizontal, ArrowCounterClockwise, UserCircle, Storefront, CalendarCheck, Megaphone, Ticket, ChalkboardTeacher, ChartPieSlice, ShieldCheck, Lifebuoy, RectangleDashed, ShieldStar, Books, IdentificationCard, QrCode,
 } from '@/components/ui/icons'
 import { cn } from '@/lib/utils/cn'
 import { SPRING } from '@/components/ui/motion'
@@ -25,6 +25,7 @@ const ATHLETE_ITEMS: Item[] = [
   PROFILE_ITEM,
   { href: '/store',        label: 'Tienda',            short: 'Tienda',   icon: Storefront,  desc: 'Compra o renueva tu plan' },
   { href: '/plan',         label: 'Mi plan',           short: 'Plan',     icon: Ticket,      desc: 'Tus clases y tu historial' },
+  { href: '/pass',         label: 'Mi pase',           short: 'Pase',     icon: IdentificationCard, desc: 'Tu QR de entrada al box' },
   { href: '/dashboard',    label: 'Inicio',            short: 'Inicio',    icon: LayoutGrid,  desc: 'Tu estado y tus widgets' },
   { href: '/wod',          label: 'WOD del día',       short: 'WOD',       icon: Flame,       desc: 'El WOD de tu box y el ranking' },
   { href: '/calendar',     label: 'Calendario',        short: 'Agenda',    icon: CalendarDays, desc: 'WODs programados y competencias' },
@@ -49,6 +50,7 @@ const COACH_ITEMS: Item[] = [
   { href: '/coach/competitions', label: 'Competencias del box', short: 'Torneos', icon: Medal,       desc: 'Eventos del box y ranking de cada atleta' },
   { href: '/calendar',          label: 'Calendario',          short: 'Agenda',    icon: CalendarDays, desc: 'WODs programados y eventos' },
   { href: '/classes',           label: 'Mis clases',          short: 'Clases',    icon: CalendarCheck, desc: 'Tus horarios, lista y asistencia' },
+  { href: '/checkin',           label: 'Recepción',           short: 'Recepción', icon: QrCode,      desc: 'Escanea el pase QR al entrar' },
   { href: '/announcements',     label: 'Comunicados',         short: 'Avisos',    icon: Megaphone,    desc: 'Comunicados y avisos a atletas' },
   { href: '/coach/athletes',    label: 'Atletas',             short: 'Atletas',   icon: Users,        desc: 'Tu roster e inactivos' },
   { href: '/coach/wod-live',    label: 'En vivo',             short: 'En vivo',   icon: Activity,     desc: 'Quién ya registró el WOD' },
@@ -64,6 +66,7 @@ const ADMIN_ITEMS: Item[] = [
   PROFILE_ITEM,
   { href: '/manage',          label: 'Resumen',       short: 'Resumen',   icon: ChartPieSlice,     desc: 'Números y alertas del box' },
   { href: '/manage/members',  label: 'Personas',      short: 'Personas',  icon: Users,             desc: 'Fichas, planes y asistencia' },
+  { href: '/checkin',         label: 'Recepción',     short: 'Recepción', icon: QrCode,           desc: 'Entradas con QR y apto médico' },
   { href: '/manage/schedule', label: 'Horarios',      short: 'Horarios',  icon: CalendarDays,      desc: 'Grilla de clases y cupos' },
   { href: '/manage/coaches',  label: 'Coaches',       short: 'Coaches',   icon: ChalkboardTeacher, desc: 'Horas, clases y reemplazos' },
   { href: '/manage/plans',    label: 'Planes',        short: 'Planes',    icon: Ticket,            desc: 'Crea y edita los planes' },

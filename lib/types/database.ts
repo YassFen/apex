@@ -26,9 +26,10 @@ export interface MembershipEvent { id: string; membership_id: string; box_id: st
 export interface ClassSlot { id: string; box_id: string; weekday: number; start_time: string; duration_min: number; name: string; capacity: number; coach_id: string | null; is_active: boolean }
 export interface ClassOverride { id: string; slot_id: string; box_id: string; class_date: string; coach_id: string | null; cancelled: boolean; cancel_reason: string | null; capacity: number | null }
 export type BookingStatus = 'booked' | 'waitlist' | 'cancelled' | 'attended' | 'no_show'
-export interface ClassBooking { id: string; slot_id: string; box_id: string; class_date: string; user_id: string; status: BookingStatus; created_at: string }
+export interface ClassBooking { id: string; slot_id: string; box_id: string; class_date: string; user_id: string; status: BookingStatus; created_at: string; promoted_at?: string | null }
 export interface CoachIssue { id: string; box_id: string; coach_id: string; slot_id: string | null; class_date: string; reason: string | null; status: 'open' | 'resolved'; replacement_id: string | null; created_at: string }
 export interface Announcement { id: string; box_id: string; author_id: string; audience: 'coaches' | 'athletes' | 'all'; title: string; body: string | null; urgent: boolean; starts_on: string; ends_on: string | null; weekday: number | null; slot_id: string | null; parent_id: string | null; created_at: string }
+export interface MedicalClearance { box_id: string; user_id: string; valid_until: string; note: string | null; updated_by: string | null; updated_at: string }
 export interface MemberFile { box_id: string; user_id: string; phone: string | null; emergency_contact: string | null; birth_date: string | null; notes: string | null }
 export interface Benchmark { id: string; user_id: string; name: string; result: string; recorded_at: string; notes: string | null; level: string | null }
 // ── Wellness (018) ──

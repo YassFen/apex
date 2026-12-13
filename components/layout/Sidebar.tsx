@@ -7,7 +7,7 @@ import {
   LayoutGrid, TrendingUp, Timer, Flame, Activity,
   BarChart3, Calculator, Users, User, Trophy, Dumbbell,
   ChevronDown, History, CalendarDays, Medal, BookOpenText, Gear, UserCircle, Storefront,
-  CalendarCheck, Megaphone, Ticket, ChalkboardTeacher, ChartPieSlice, ShieldCheck, Lifebuoy, RectangleDashed, ShieldStar, Books,
+  CalendarCheck, Megaphone, Ticket, ChalkboardTeacher, ChartPieSlice, ShieldCheck, Lifebuoy, RectangleDashed, ShieldStar, Books, IdentificationCard, QrCode,
 } from '@/components/ui/icons'
 import { cn } from '@/lib/utils/cn'
 import { useShell, MODE_LABEL } from '@/lib/hooks/useShell'
@@ -21,6 +21,7 @@ const ATHLETE_NAV = [
     { href: '/settings/profile', icon: UserCircle, label: 'Mi perfil' },
     { href: '/store',        icon: Storefront, label: 'Tienda' },
     { href: '/plan',         icon: Ticket,     label: 'Mi plan' },
+    { href: '/pass',         icon: IdentificationCard, label: 'Mi pase' },
   ]},
   { label: 'Entrenar', items: [
     { href: '/dashboard',    icon: LayoutGrid, label: 'Inicio' },
@@ -56,6 +57,7 @@ const COACH_NAV = [
     { href: '/coach/competitions',  icon: Medal,      label: 'Competencias del box' },
     { href: '/calendar',            icon: CalendarDays, label: 'Calendario' },
     { href: '/classes',             icon: CalendarCheck, label: 'Mis clases' },
+    { href: '/checkin',             icon: QrCode,     label: 'Recepción' },
     { href: '/coach/wod-live',      icon: Activity,   label: 'En vivo', dot: true },
     { href: '/coach/athletes',      icon: Users,      label: 'Atletas' },
     { href: '/analytics',           icon: BarChart3,  label: 'Estadísticas' },
@@ -78,6 +80,7 @@ const ADMIN_NAV = [
   { label: 'Administración', items: [
     { href: '/manage',               icon: ChartPieSlice,     label: 'Resumen' },
     { href: '/manage/members',       icon: Users,             label: 'Personas' },
+    { href: '/checkin',              icon: QrCode,            label: 'Recepción' },
     { href: '/manage/plans',         icon: Ticket,            label: 'Planes' },
     { href: '/manage/schedule',      icon: CalendarDays,      label: 'Horarios' },
     { href: '/manage/coaches',       icon: ChalkboardTeacher, label: 'Coaches' },

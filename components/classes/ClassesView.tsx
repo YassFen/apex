@@ -14,7 +14,7 @@ import { createClient } from '@/lib/supabase/client'
 import { useShell } from '@/lib/hooks/useShell'
 import { addDaysISO, daysBetween, formatDateOnly, todayISO } from '@/lib/utils/dates'
 import { classNoticeId, classNoticeTitle } from '@/lib/utils/notifications'
-import { readNoticePrefs } from '@/components/layout/NotificationBell'
+import { systemNotice } from '@/components/classes/system-notice'
 import { downloadIcs, googleCalendarUrl } from '@/components/classes/calendar-links'
 import { PLAN_STATE_META, classesLeft, planState } from '@/lib/utils/membership'
 import { WEEKDAYS, WEEKDAYS_SHORT, buildSessions, hasStarted, nowHM, weekdayOf, type Session } from '@/lib/utils/schedule'
@@ -66,21 +66,6 @@ function classState(s: Session, mine: string | null, started: boolean): ClassSta
 
 const timeLabel = (t: string) => `${Number(t.slice(0, 2))}:${t.slice(3, 5)}`
 const dayLong = (d: string) => `${WEEKDAYS[weekdayOf(d)]} ${formatDateOnly(d, { day: 'numeric', month: 'long' })}`
-
-/** System notification through the service worker, when the person allowed it (Settings → Avisos). */
-async function systemNotice(id: string, title: string, body: string) {
-  try {
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || !readNoticePrefs().system) return
-    const opts = { body, tag: id, icon: '/icons/icon-192.png', data: { href: '/classes' } }
-    const reg = await navigator.serviceWorker?.getRegistration()
-    if (reg) await reg.showNotification(title, opts)
-    else new Notification(title, opts)
-    // The bell pushes new notices too: mark this one so it doesn't show twice.
-    const key = 'apex.noticesPushed'
-    const list: string[] = JSON.parse(localStorage.getItem(key) ?? '[]')
-    if (!list.includes(id)) localStorage.setItem(key, JSON.stringify([...list, id].slice(-200)))
-  } catch { /* notifications are a nice-to-have */ }
-}
 
 export function ClassesView({ profile, me, boxes, box, staff, today, slots, overrides, bookings, people, membership, upcoming, issues, missing, askCheckin = false }: {
   profile: Profile; me: string; boxes: Box[]; box: Box | null; staff: boolean; today: string
@@ -139,6 +124,23 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
     }
   }
 
+  /** Place in the waiting list (1 = next to get a spot). */
+  const waitPos = (s: Session) => Math.max(1, attendeesOf(s).waiting.findIndex(p => p.id === me) + 1)
+
+  // Live spots: any booking change in this box (someone frees a spot, the list moves) refreshes the classes.
+  const boxId = box?.id
+  useEffect(() => {
+    if (!boxId) return
+    let t: number | undefined
+    const ch = supabase.channel(`classes-${boxId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'class_bookings', filter: `box_id=eq.${boxId}` }, () => {
+        window.clearTimeout(t); t = window.setTimeout(() => router.refresh(), 600)
+      })
+      .subscribe()
+    return () => { window.clearTimeout(t); supabase.removeChannel(ch) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boxId])
+
   async function book(s: Session) {
     // Re-check with a fresh clock: the screen may have been open a while.
     if (hasStarted(s, todayISO(), nowHM())) {
@@ -170,7 +172,7 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
       const { data, error } = await supabase.rpc('cancel_booking', { p_slot: s.slotId, p_date: s.date })
       if (error) { fire(friendlyError(error.message), 'error'); return }
       if (data?.ok === false) { fire(REASONS[data.reason] ?? 'No se pudo cancelar la reserva.', 'error'); router.refresh(); return }
-      fire(myStatus(s) === 'waitlist' ? 'Saliste de la lista de espera' : 'Reserva cancelada', 'info'); router.refresh()
+      fire(myStatus(s) === 'waitlist' ? 'Saliste de la lista de espera' : 'Cupo liberado. Si hay lista de espera, entra la siguiente persona.', 'info'); router.refresh()
     } catch (err) {
       fire(friendlyError((err as Error)?.message), 'error')
     } finally {
@@ -182,7 +184,7 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
   function actionOf(s: Session, st: ClassState, isStarted: boolean): { label: string; run: () => void; primary: boolean } | null {
     if (st === 'available') return { label: 'Reservar', run: () => setConfirming(s), primary: true }
     if (st === 'full') return { label: 'Unirme a la lista de espera', run: () => setConfirming(s), primary: true }
-    if ((st === 'booked' || st === 'waitlist') && !isStarted) return { label: st === 'waitlist' ? 'Salir de la lista de espera' : 'Cancelar reserva', run: () => setCancelling(s), primary: false }
+    if ((st === 'booked' || st === 'waitlist') && !isStarted) return { label: st === 'waitlist' ? 'Salir de la lista de espera' : 'Liberar mi cupo', run: () => setCancelling(s), primary: false }
     return null
   }
 
@@ -300,7 +302,8 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
                         <div className="flex flex-wrap items-center gap-1.5 mt-2">
                           <span className="px-2 py-1 rounded-md bg-p2 text-xs tabular-nums">{s.booked}/{s.capacity}<span className="text-mu"> cupos</span></span>
                           <span className={cn('px-2 py-1 rounded-md bg-p2 text-xs font-semibold', meta.tone)}>{meta.label}</span>
-                          {s.waitlist > 0 && (coachView || st === 'full' || st === 'waitlist') && <span className="px-2 py-1 rounded-md bg-p2 text-xs">{s.waitlist} en espera</span>}
+                          {st === 'waitlist' ? <span className="px-2 py-1 rounded-md bg-or/15 text-or text-xs font-semibold">Eres el {waitPos(s)}° de {s.waitlist}</span>
+                            : s.waitlist > 0 && (coachView || st === 'full') && <span className="px-2 py-1 rounded-md bg-p2 text-xs">{s.waitlist} en espera</span>}
                           {s.cancelled && s.cancelReason && <span className="text-xs text-mu truncate">{s.cancelReason}</span>}
                         </div>
                         {!s.cancelled && going.length > 0 && <AttendeeFaces people={going} />}
@@ -321,7 +324,7 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
                 )
               })}
             </ul>
-            {!coachView && <p className="text-xs text-mu text-center text-pretty">Toca una clase para ver quiénes van y añadirla a tu calendario. Puedes cancelar hasta que empiece.</p>}
+            {!coachView && <p className="text-xs text-mu text-center text-pretty">Toca una clase para ver quiénes van y añadirla a tu calendario. Si no puedes ir, libera tu cupo antes de que empiece: se lo damos a quien está en lista de espera y le avisamos.</p>}
             </div>
 
             {/* ── PC: the whole week in columns; a class opens in the side panel ── */}
@@ -365,7 +368,7 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
                               <button type="button" disabled={busy === s.key} onClick={e => { e.stopPropagation(); action.run() }}
                                 className={cn('mt-1 h-8 rounded-full text-xs font-semibold transition-transform active:scale-95 disabled:opacity-40',
                                   action.primary ? 'bg-t text-bg' : 'bg-p2 text-t')}>
-                                {action.primary ? (st === 'full' ? 'Lista de espera' : 'Reservar') : 'Cancelar'}
+                                {action.primary ? (st === 'full' ? 'Lista de espera' : 'Reservar') : st === 'waitlist' ? 'Salir' : 'Liberar cupo'}
                               </button>
                             )}
                           </div>
@@ -387,9 +390,9 @@ export function ClassesView({ profile, me, boxes, box, staff, today, slots, over
         body={confirming ? `${confirming.name} · ${dayLong(confirming.date)} · ${timeLabel(confirming.time)}.${confirming.booked >= confirming.capacity ? ' La clase está llena: quedarás en lista de espera.' : ''}` : undefined}
         onConfirm={async () => { const s = confirming; setConfirming(null); if (s) await book(s) }} />
 
-      <ConfirmDialog open={!!cancelling} onClose={() => setCancelling(null)} busy={!!busy} confirmLabel={cancelling && myStatus(cancelling) === 'waitlist' ? 'Salir de la lista' : 'Cancelar reserva'}
-        title={cancelling && myStatus(cancelling) === 'waitlist' ? '¿Salir de la lista de espera?' : '¿Cancelar tu reserva?'}
-        body={cancelling ? `${dayLong(cancelling.date)} ${timeLabel(cancelling.time)} · ${cancelling.name}. Si tu plan es por clases, la clase vuelve a tu plan.` : undefined}
+      <ConfirmDialog open={!!cancelling} onClose={() => setCancelling(null)} busy={!!busy} confirmLabel={cancelling && myStatus(cancelling) === 'waitlist' ? 'Salir de la lista' : 'Liberar cupo'}
+        title={cancelling && myStatus(cancelling) === 'waitlist' ? '¿Salir de la lista de espera?' : '¿Liberar tu cupo?'}
+        body={cancelling ? `${dayLong(cancelling.date)} ${timeLabel(cancelling.time)} · ${cancelling.name}. ${myStatus(cancelling) === 'waitlist' ? 'Pierdes tu lugar en la fila.' : 'Tu cupo pasa a la primera persona de la lista de espera y, si tu plan es por clases, la clase vuelve a tu plan.'}` : undefined}
         onConfirm={async () => { const s = cancelling; setCancelling(null); if (s) await cancel(s) }} />
     </>
   )

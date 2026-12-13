@@ -81,7 +81,7 @@ async function loadNotices(supabase: any, userId: string, boxes: Box[]): Promise
     .select('id, box_id, scheduled_for, title')
     .in('box_id', boxIds).eq('is_live', true).gte('scheduled_for', today).lte('scheduled_for', tomorrow)
 
-  const [wodsRes, daysRes, goingRes, boxEvRes, repliesRes, bookedRes] = await Promise.all([
+  const [wodsRes, daysRes, goingRes, boxEvRes, repliesRes, bookedRes, medRes] = await Promise.all([
     boxIds.length ? wodSelect() : Promise.resolve({ data: [], error: null }),
     boxIds.length ? supabase.rpc('box_wod_days', { p_from: tomorrow, p_to: tomorrow }) : Promise.resolve({ data: [], error: null }),
     supabase.from('event_participants').select('events(id, name, starts_on)').eq('user_id', userId),
@@ -92,8 +92,12 @@ async function loadNotices(supabase: any, userId: string, boxes: Box[]): Promise
     supabase.from('support_tickets').select('id, replied_at').eq('user_id', userId).in('status', ['answered', 'closed']).not('reply', 'is', null).eq('seen_reply', false),
     // Classes booked from today on, for "Reserva lista" (010; tolerated when missing).
     boxIds.length
-      ? supabase.from('class_bookings').select('slot_id, box_id, class_date, created_at').eq('user_id', userId).eq('status', 'booked')
+      ? supabase.from('class_bookings').select('*').eq('user_id', userId).eq('status', 'booked')
           .gte('class_date', today).lte('class_date', addDaysISO(today, 30)).limit(30)
+      : Promise.resolve({ data: [], error: null }),
+    // Apto médico (022; tolerated when missing).
+    boxIds.length
+      ? supabase.from('medical_clearances').select('box_id, valid_until').eq('user_id', userId).in('box_id', boxIds)
       : Promise.resolve({ data: [], error: null }),
   ])
 
@@ -120,9 +124,10 @@ async function loadNotices(supabase: any, userId: string, boxes: Box[]): Promise
 
   return buildNotices({
     today,
+    medical: ((medRes.error ? [] : medRes.data ?? []) as any[]).map(m => ({ boxId: m.box_id, boxName: boxName(m.box_id), validUntil: m.valid_until })),
     classes: booked.filter(b => slotById.has(b.slot_id)).map(b => {
       const s = slotById.get(b.slot_id)
-      return { slotId: b.slot_id, date: b.class_date, time: String(s.start_time).slice(0, 5), name: s.name, boxName: boxName(b.box_id), bookedAt: String(b.created_at ?? '') }
+      return { slotId: b.slot_id, date: b.class_date, time: String(s.start_time).slice(0, 5), name: s.name, boxName: boxName(b.box_id), bookedAt: String(b.created_at ?? ''), promotedAt: b.promoted_at ?? null }
     }),
     replies: ((repliesRes.error ? [] : repliesRes.data ?? []) as any[]).map(r => ({ id: r.id, date: String(r.replied_at ?? today).slice(0, 10), at: String(r.replied_at ?? '') })),
     myEvents: ((goingRes.error ? [] : goingRes.data ?? []) as any[])

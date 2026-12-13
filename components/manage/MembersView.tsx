@@ -13,7 +13,9 @@ import { labelCls } from '@/components/ui/Field'
 import { createClient } from '@/lib/supabase/client'
 import { friendlyError } from '@/lib/utils/errors'
 import { PLAN_STATE_META, type PlanState } from '@/lib/utils/membership'
-import { formatDateOnly } from '@/lib/utils/dates'
+import { daysBetween, formatDateOnly, todayISO } from '@/lib/utils/dates'
+import { medicalState, reminderText, type ReminderKind } from '@/lib/utils/front-desk'
+import { WhatsAppReminder, remindersFor } from '@/components/manage/FrontDeskCards'
 import { cn, roleLabel } from '@/lib/utils/cn'
 import type { Profile, Box } from '@/lib/types/database'
 
@@ -21,9 +23,12 @@ export interface MemberRow {
   id: string; name: string; email: string; avatar: string | null; role: string; isActive: boolean; isOwner: boolean
   joinedDays: number; attendance30: number; lastDays: number | null
   plan: string | null; state: PlanState; endsOn: string | null; left: number | null
+  phone?: string | null
+  /** Apto médico end date; undefined when the feature isn't set up on the server. */
+  medicalUntil?: string | null
 }
 
-type Filter = 'all' | 'active' | 'inactive' | 'expiring' | 'frozen' | 'low' | 'new' | 'removed'
+type Filter = 'all' | 'active' | 'inactive' | 'expiring' | 'frozen' | 'low' | 'new' | 'removed' | 'medical'
 export const INACTIVE_DAYS = 14
 export const LOW_ATTENDANCE = 4
 export const NEW_DAYS = 30
@@ -38,6 +43,19 @@ const TESTS: Record<Filter, (r: MemberRow) => boolean> = {
   low: r => !isAway(r) && r.attendance30 < LOW_ATTENDANCE,
   new: r => r.isActive && r.joinedDays <= NEW_DAYS,
   removed: r => !r.isActive,
+  medical: r => r.isActive && r.medicalUntil !== undefined && medicalState(r.medicalUntil, todayISO()) !== 'ok',
+}
+
+/** The WhatsApp reminder that fits the filter being looked at. */
+function reminderOf(r: MemberRow, filter: Filter): ReminderKind | null {
+  if (filter === 'expiring') return r.state === 'expired' ? 'expired' : r.state === 'no_classes' ? 'no_classes' : r.state === 'expiring' ? 'expiring' : null
+  if (filter === 'inactive') return 'away'
+  if (filter === 'medical') return 'medical'
+  return null
+}
+const reminderFor = (r: MemberRow, k: ReminderKind, box: Box) => {
+  const today = todayISO()
+  return reminderText(k, { name: r.name, box: box.name, plan: r.plan, endsOn: r.endsOn, days: k === 'away' ? (r.lastDays ?? r.joinedDays) : r.medicalUntil ? daysBetween(today, r.medicalUntil) : null, medicalUntil: r.medicalUntil })
 }
 
 function lastLabel(r: MemberRow): string {
@@ -105,12 +123,15 @@ export function MembersView({ me, profile, box, boxes, rows, initialFilter, miss
             { key: 'low', label: 'Baja asistencia', count: count('low'), tone: 'text-or' },
             { key: 'inactive', label: 'Inactivos', count: count('inactive'), tone: 'text-rd' },
             { key: 'new', label: 'Nuevos', count: count('new'), tone: 'text-gr' },
+            ...(rows.some(r => r.medicalUntil !== undefined) ? [{ key: 'medical' as Filter, label: 'Apto médico', count: count('medical'), tone: 'text-or' }] : []),
             { key: 'removed', label: 'Dados de baja', count: count('removed') },
           ]} />
         )}
 
         {filter === 'low' && who === 'athletes' && <p className="text-xs text-mu -mt-1">Menos de {LOW_ATTENDANCE} asistencias en los últimos 30 días.</p>}
-        {filter === 'inactive' && who === 'athletes' && <p className="text-xs text-mu -mt-1">Llevan {INACTIVE_DAYS} días o más sin venir. Un mensaje a tiempo evita la baja.</p>}
+        {filter === 'inactive' && who === 'athletes' && <p className="text-xs text-mu -mt-1">Llevan {INACTIVE_DAYS} días o más sin venir. Un mensaje a tiempo evita la baja: toca WhatsApp y el mensaje sale escrito.</p>}
+        {filter === 'expiring' && who === 'athletes' && <p className="text-xs text-mu -mt-1">Planes por vencer, vencidos o sin clases. Toca WhatsApp para enviar el recordatorio de pago con el mensaje listo.</p>}
+        {filter === 'medical' && who === 'athletes' && <p className="text-xs text-mu -mt-1">Sin apto médico, vencido o por vencer en 30 días. Regístralo en la ficha de cada persona.</p>}
 
         {rows.length <= 1 ? (
           <Empty icon={<Users size={26} />} title="Aún no hay personas en el box" body={`Comparte el código ${box.invite_code} para que se sumen.`} />
@@ -140,6 +161,7 @@ export function MembersView({ me, profile, box, boxes, rows, initialFilter, miss
                     {r.role === 'athlete' && (r.isActive ? <Badge color={meta.color}>{meta.label}</Badge> : <Badge color="neutral">De baja</Badge>)}
                     <ChevronRight size={16} className="text-fa flex-shrink-0" aria-hidden />
                   </Link>
+                  {who === 'athletes' && (() => { const k = reminderOf(r, filter); return k ? <div className="flex justify-end -mt-1 px-1 pt-2"><WhatsAppReminder compact kind={k} phone={r.phone ?? null} text={reminderFor(r, k, box)} /></div> : null })()}
                 </li>
               )
             })}
@@ -169,6 +191,7 @@ function MembersDesk({ me, box, boxes, rows, initialFilter, missing, onInvite }:
   const [role, setRole] = useState<RoleFilter>('all')
   const [away, setAway] = useState(initialFilter === 'inactive')
   const [removed, setRemoved] = useState(initialFilter === 'removed')
+  const [medOnly, setMedOnly] = useState(initialFilter === 'medical')
   const [sort, setSort] = useState<SortState<SortKey>>({ key: 'name', dir: 'asc' })
   const [openId, setOpenId] = useState<string | null>(null)
   const close = useCallback(() => setOpenId(null), [])
@@ -184,6 +207,7 @@ function MembersDesk({ me, box, boxes, rows, initialFilter, missing, onInvite }:
     const list = rows
       .filter(r => (removed ? !r.isActive : r.isActive))
       .filter(r => !away || (r.isActive && isAway(r)))
+      .filter(r => !medOnly || TESTS.medical(r))
       .filter(stateOk)
       .filter(r => plan === 'all' || r.plan === plan)
       .filter(r => role === 'all' || r.role === role)
@@ -205,7 +229,7 @@ function MembersDesk({ me, box, boxes, rows, initialFilter, missing, onInvite }:
       const c = typeof x === 'string' ? x.localeCompare(y as string, 'es') : x - (y as number)
       return c * dir || a.name.localeCompare(b.name, 'es')
     })
-  }, [rows, query, state, plan, role, away, removed, sort])
+  }, [rows, query, state, plan, role, away, removed, medOnly, sort])
 
   const open = rows.find(r => r.id === openId) ?? null
   const onSort = (k: SortKey) => setSort(s => nextSort(s, k, k === 'att' ? 'desc' : 'asc'))
@@ -231,6 +255,7 @@ function MembersDesk({ me, box, boxes, rows, initialFilter, missing, onInvite }:
         <DeskSelect label="Plan" value={plan} onChange={setPlan} options={[['all', 'Plan: todos'], ...plans.map(p => [p, p] as [string, string])]} />
         <DeskSelect label="Rol" value={role} onChange={setRole} options={[['all', 'Rol: todos'], ['athlete', 'Atletas'], ['coach', 'Coaches'], ['admin', 'Administradores']]} />
         <DeskToggle on={away} onChange={setAway} count={count('inactive')}>Inactivos</DeskToggle>
+        {rows.some(r => r.medicalUntil !== undefined) && <DeskToggle on={medOnly} onChange={setMedOnly} count={count('medical')}>Apto médico</DeskToggle>}
         <DeskToggle on={removed} onChange={setRemoved} count={count('removed')}>Dados de baja</DeskToggle>
       </div>
 
@@ -365,6 +390,14 @@ function MemberPanel({ r, me, box, boxQ, onClose }: { r: MemberRow; me: string; 
             </a>
           )}
         </div>
+        {r.role === 'athlete' && r.isActive && (() => {
+          const kinds = remindersFor({ state: r.state, awayDays: isAway(r) ? (r.lastDays ?? r.joinedDays) : null, medicalUntil: r.medicalUntil, today: todayISO() })
+          return kinds.length ? (
+            <div className="flex flex-wrap gap-2">
+              {kinds.map(k => <WhatsAppReminder key={k} compact kind={k} phone={r.phone ?? null} text={reminderFor(r, k, box)} />)}
+            </div>
+          ) : null
+        })()}
         <div className="mt-1">
           <label className={labelCls} htmlFor={`role-${r.id}`}>Cambiar rol</label>
           <select id={`role-${r.id}`} className={selectCls} value={r.role} disabled={busy || !canRole} onChange={e => setRole(e.target.value)}>

@@ -19,7 +19,8 @@ import { MEMBERSHIP_EVENT_LABEL, PLAN_STATE_META, classesLeft, currentMembership
 import { friendlyError, isMissingColumn } from '@/lib/utils/errors'
 import { cn, roleLabel } from '@/lib/utils/cn'
 import type { Person } from '@/lib/utils/admin-box'
-import type { Profile, Box, Membership, MembershipEvent, MembershipPlan, MemberFile } from '@/lib/types/database'
+import { MedicalCard, RemindersCard } from '@/components/manage/FrontDeskCards'
+import type { Profile, Box, Membership, MembershipEvent, MembershipPlan, MemberFile, MedicalClearance } from '@/lib/types/database'
 
 const fmt = (d: string) => formatDateOnly(d, { day: 'numeric', month: 'short', year: 'numeric' })
 const GAP_DAYS = 14
@@ -28,9 +29,11 @@ const ROLE_REASONS: Record<string, string> = {
   not_member: 'Esta persona está dada de baja. Reactiva su cuenta antes de cambiarle el rol.',
 }
 
-export function MemberFileView({ profile, box, person, me, today, days, memberships, events, plans, file, missing, initialSheet = null }: {
+export function MemberFileView({ profile, box, person, me, today, days, memberships, events, plans, file, medical, missing, initialSheet = null }: {
   profile: Profile; box: Box; person: Person; me: string; today: string; days: string[]
   memberships: Membership[]; events: MembershipEvent[]; plans: MembershipPlan[]; file: MemberFile | null; missing: boolean
+  /** Apto médico: undefined while the feature isn't set up on the server. */
+  medical?: MedicalClearance | null
   /** Opened from the quick actions of the people table (?do=assign|freeze). */
   initialSheet?: 'assign' | 'freeze' | null
 }) {
@@ -212,6 +215,14 @@ export function MemberFileView({ profile, box, person, me, today, days, membersh
         </Card>
     </>
   )
+  const lastDays = last ? daysBetween(last, today) : null
+  const remindersEl = person.role === 'athlete' && person.isActive ? (
+    <RemindersCard box={box} name={person.name} phone={file?.phone ?? null} today={today} state={state} plan={m?.plan_name ?? null} endsOn={m?.ends_on ?? null}
+      awayDays={lastDays !== null && lastDays >= GAP_DAYS ? lastDays : null} medicalUntil={medical === undefined ? undefined : medical?.valid_until ?? null} />
+  ) : null
+  const medicalEl = medical !== undefined ? (
+    <MedicalCard key={`${medical?.valid_until ?? ""}-${medical?.note ?? ""}`} box={box} userId={person.id} me={me} today={today} medical={medical} onSaved={() => { fire('Apto médico guardado', 'ok'); router.refresh() }} />
+  ) : null
   const contactEl = (
     <>
         <ContactCard box={box} person={person} file={file} disabled={missing} onSaved={() => { fire('Ficha guardada', 'ok'); router.refresh() }} />
@@ -289,7 +300,7 @@ export function MemberFileView({ profile, box, person, me, today, days, membersh
           </>} />
         {missing && <MigrationNotice />}
         <div className="grid grid-cols-12 gap-3.5 items-start">
-          <div className="col-span-5 xl:col-span-4 flex flex-col gap-3.5 min-w-0">{identityEl}{contactEl}<div className="flex flex-col gap-3">{accountEl}</div></div>
+          <div className="col-span-5 xl:col-span-4 flex flex-col gap-3.5 min-w-0">{identityEl}{remindersEl}{medicalEl}{contactEl}<div className="flex flex-col gap-3">{accountEl}</div></div>
           <div className="col-span-7 xl:col-span-5 flex flex-col gap-3.5 min-w-0">{planEl}{statsEl}{monthsEl}</div>
           <div className="col-span-12 xl:col-span-3 flex flex-col gap-3 min-w-0">{historyEl}{gapsEl}</div>
         </div>
@@ -302,8 +313,12 @@ export function MemberFileView({ profile, box, person, me, today, days, membersh
         {/* Identity */}
         {identityEl}
 
+        {remindersEl}
+
         {/* Plan */}
         {planEl}
+
+        {medicalEl}
 
         {/* Attendance */}
         {statsEl}

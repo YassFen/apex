@@ -1,3 +1,4 @@
+import { medicalState } from '@/lib/utils/front-desk'
 import { requireAdminBox, loadPeople, loadAttendance, selectAll } from '@/lib/utils/admin-box'
 import { ManageHome, type ManageSummary } from '@/components/manage/ManageHome'
 import { addDaysISO, daysBetween, formatDateOnly, todayISO, toDateInput } from '@/lib/utils/dates'
@@ -18,7 +19,7 @@ export default async function ManagePage({ searchParams }: { searchParams: Promi
   const prevSameDay = addDaysISO(prevStart, dayN - 1)           // same day number last month
   const prevKey = prevStart.slice(0, 7), thisKey = today.slice(0, 7)
 
-  const [people, days, msRes, slotsRes, ovRes, bkRes, isRes, plansRes, reqRes] = await Promise.all([
+  const [people, days, msRes, slotsRes, ovRes, bkRes, isRes, plansRes, reqRes, medRes] = await Promise.all([
     loadPeople(supabase, box),
     loadAttendance(supabase, box.id, addDaysISO(today, -365), today),
     selectAll(() => supabase.from('memberships').select('*').eq('box_id', box.id).order('id')),
@@ -29,6 +30,8 @@ export default async function ManagePage({ searchParams }: { searchParams: Promi
     // Desktop extras: plan prices (income of the month) and pending purchase requests.
     supabase.from('membership_plans').select('id, price, currency').eq('box_id', box.id),
     supabase.from('plan_requests').select('id').eq('box_id', box.id).eq('status', 'pending'),
+    // Apto médico (022): who has one and until when.
+    selectAll(() => supabase.from('medical_clearances').select('user_id, valid_until').eq('box_id', box.id).order('user_id')),
   ])
   const slots = (slotsRes.data ?? []) as ClassSlot[]
   const bookings = (bkRes.data ?? []) as ClassBooking[]
@@ -162,6 +165,10 @@ export default async function ManagePage({ searchParams }: { searchParams: Promi
     revenue: anyPrice ? incomeIn(thisKey) ?? 0 : null, revenuePrev: anyPrice ? incomeIn(prevKey) : null, currency,
     pendingRequests: reqRes.error ? null : ((reqRes.data ?? []) as unknown[]).length,
     attWeek, attWeekPrev,
+    medicalPending: medRes.error ? null : (() => {
+      const until = new Map(((medRes.data ?? []) as any[]).map(r => [r.user_id as string, r.valid_until as string]))
+      return athletes.filter(p => p.isActive && medicalState(until.get(p.id) ?? null, today) !== 'ok').length
+    })(),
     issueItems: issueRows.slice(0, 5).map(i => {
       const sl = slots.find(x => x.id === i.slot_id)
       return {

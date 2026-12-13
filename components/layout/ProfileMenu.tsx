@@ -2,7 +2,7 @@
 // Top-right avatar: photo or initials. Opens a small sheet with the shortcuts a person needs most.
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { UserCircle, Ticket, Storefront, Gear, Lifebuoy, ChevronRight } from '@/components/ui/icons'
+import { UserCircle, Ticket, Storefront, Gear, Lifebuoy, ChevronRight, IdentificationCard } from '@/components/ui/icons'
 import { Modal } from '@/components/ui/Modal'
 import { useShell, MODE_LABEL } from '@/lib/hooks/useShell'
 import { createClient } from '@/lib/supabase/client'
@@ -41,6 +41,7 @@ export function ProfileMenu({ profile }: { profile: Profile }) {
   const rows = [
     { href: '/settings/profile', icon: UserCircle, label: 'Mi perfil', hint: undefined as string | undefined },
     { href: '/plan', icon: Ticket, label: 'Mi plan', hint: plan ?? undefined },
+    { href: '/pass', icon: IdentificationCard, label: 'Mi pase', hint: 'QR de entrada' },
     { href: '/store', icon: Storefront, label: 'Tienda', hint: undefined },
     { href: '/settings', icon: Gear, label: 'Configuración', hint: undefined },
     { href: '/support', icon: Lifebuoy, label: 'Ayuda', hint: undefined },

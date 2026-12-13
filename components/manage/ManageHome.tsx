@@ -6,7 +6,7 @@ import { useToast } from '@/components/ui/Toast'
 import { Avatar, BoxTabs, MigrationNotice, Stat, shareInvite } from '@/components/manage/ui'
 import { Board, DeskAction, DeskHeader, KpiStrip, Module, deskPage } from '@/components/manage/desk-kit'
 import { Bars, CompareBars, Delta, LineChart, RankBars, type Datum } from '@/components/manage/charts'
-import { Warning, CaretRight, CheckCircle, UserPlus, Plus, Megaphone } from '@/components/ui/icons'
+import { Warning, CaretRight, CheckCircle, UserPlus, Plus, Megaphone, QrCode } from '@/components/ui/icons'
 import { money } from '@/lib/utils/membership'
 import { cn } from '@/lib/utils/cn'
 import type { Profile, Box } from '@/lib/types/database'
@@ -18,6 +18,8 @@ export interface ManageSummary {
   joinedNow: number; joinedPrev: number; leftNow: number; leftPrev: number
   frozen: number; expiring: number; expired: number
   occupancy: number | null; waitlisted: number; noCoach: number; issues: number
+  /** Active athletes without a valid apto médico (null = feature not set up). */
+  medicalPending?: number | null
   lowSlots: string[]
   away: { id: string; name: string; avatar: string | null; days: number }[]; awayCount: number
   cumLabels: string[]; cumNow: number[]; cumPrev: number[]
@@ -57,6 +59,7 @@ export function ManageHome({ profile, box, boxes, s, missing }: { profile: Profi
   if (s.expired) alerts.push({ tone: 'orange', text: `${s.expired} ${s.expired === 1 ? 'atleta con el plan vencido o sin clases' : 'atletas con el plan vencido o sin clases'}.`, href: '/manage/members?f=expiring' })
   if (s.expiring) alerts.push({ tone: 'orange', text: `${s.expiring} ${s.expiring === 1 ? 'plan vence' : 'planes vencen'} en los próximos 7 días.`, href: '/manage/members?f=expiring' })
   if (s.awayCount) alerts.push({ tone: 'orange', text: `${s.awayCount} ${s.awayCount === 1 ? 'atleta lleva' : 'atletas llevan'} 14 días o más sin venir.`, href: '/manage/members?f=inactive' })
+  if (s.medicalPending) alerts.push({ tone: 'orange', text: `${s.medicalPending} ${s.medicalPending === 1 ? 'atleta sin apto médico vigente' : 'atletas sin apto médico vigente'} (o por vencer en 30 días).`, href: '/manage/members?f=medical' })
   if (s.lowSlots.length) alerts.push({ tone: 'muted', text: `Poca demanda en ${s.lowSlots.slice(0, 4).join(', ')}${s.lowSlots.length > 4 ? '…' : ''}.`, href: '/manage/schedule' })
   const month = s.monthLabel.charAt(0).toUpperCase() + s.monthLabel.slice(1)
 
@@ -68,6 +71,7 @@ export function ManageHome({ profile, box, boxes, s, missing }: { profile: Profi
       <div className={deskPage}>
         <DeskHeader eyebrow={`${box.name} · ${month}`} title="Resumen" sub="Cómo va el box este mes y lo que necesita una decisión."
           actions={<>
+            <DeskAction icon={<QrCode size={16} aria-hidden />} href={withBox('/checkin')}>Recepción</DeskAction>
             <DeskAction icon={<UserPlus size={16} aria-hidden />} onClick={() => shareInvite(box, fire)}>Agregar persona</DeskAction>
             <DeskAction icon={<Plus size={16} weight="bold" aria-hidden />} href={withBox('/manage/plans?new=1')} disabled={missing}>Nuevo plan</DeskAction>
             <DeskAction tone="primary" icon={<Megaphone size={16} aria-hidden />} href="/announcements">Publicar aviso</DeskAction>

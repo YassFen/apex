@@ -24,6 +24,8 @@ export interface NoticeInput {
   replies?: { id: string; date: string; at: string }[]
   /** Classes the person booked (status booked) from today on. */
   classes?: BookedClassNotice[]
+  /** Apto médico per box (only boxes that recorded one). */
+  medical?: { boxId: string; boxName: string; validUntil: string }[]
 }
 
 export interface BookedClassNotice {
@@ -34,7 +36,17 @@ export interface BookedClassNotice {
   boxName: string
   /** When the booking was made (ISO). */
   bookedAt: string
+  /** When a freed spot moved the person from the waiting list into the class (ISO). */
+  promotedAt?: string | null
 }
+
+/** Same id on the server (bell) and in the browser (instant notice from the waiting list). */
+export const promotedNoticeId = (slotId: string, date: string) => `promo-${slotId}-${date}`
+
+export const promotedNoticeTitle = (c: { name: string; date: string; time: string }, today: string) =>
+  `Se liberó un cupo: entraste a ${c.name} ${classDayLabel(c.date, today)} ${Number(c.time.slice(0, 2))}:${c.time.slice(3, 5)}`
+
+export const PROMOTED_BODY = 'Estabas en lista de espera y ya tienes tu cupo. Si al final no puedes ir, libéralo para la siguiente persona.'
 
 /** Same id on the server (bell) and in the browser (system notification right after booking). */
 export const classNoticeId = (slotId: string, date: string) => `class-${slotId}-${date}`
@@ -50,8 +62,20 @@ export function classDayLabel(date: string, today: string): string {
 export const classNoticeTitle = (c: { name: string; date: string; time: string }, today: string) =>
   `Reserva lista: ${c.name} ${classDayLabel(c.date, today)} ${Number(c.time.slice(0, 2))}:${c.time.slice(3, 5)}`
 
-export function buildNotices({ today, myEvents, newBoxEvents, wods, replies = [], classes = [] }: NoticeInput): Notice[] {
+export function buildNotices({ today, myEvents, newBoxEvents, wods, replies = [], classes = [], medical = [] }: NoticeInput): Notice[] {
   const out: Notice[] = []
+
+  // Apto médico: from 30 days before it ends; again at 7 days and once it expired.
+  for (const m of medical) {
+    const n = daysBetween(today, m.validUntil)
+    if (n > 30) continue
+    const bucket = n < 0 ? 'x' : n <= 7 ? 7 : 30
+    out.push({
+      id: `med-${m.boxId}-${m.validUntil}-${bucket}`, kind: 'event', date: today, href: `/pass?box=${m.boxId}`,
+      title: n < 0 ? 'Tu apto médico venció' : n === 0 ? 'Tu apto médico vence hoy' : `Tu apto médico vence en ${n} ${n === 1 ? 'día' : 'días'}`,
+      body: `${m.boxName}. Lleva el certificado nuevo al box para que lo registren.`,
+    })
+  }
 
   for (const r of replies) {
     out.push({ id: `support-${r.id}-${r.at}`, kind: 'support', date: r.date, href: '/support', title: 'Soporte respondió tu mensaje', body: 'Toca para leer la respuesta.' })
@@ -81,6 +105,11 @@ export function buildNotices({ today, myEvents, newBoxEvents, wods, replies = []
   const dayAgo = Date.now() - 86_400_000
   for (const c of classes) {
     if (c.date < today) continue
+    // Got in from the waiting list in the last 3 days: say so, it is news.
+    if (c.promotedAt && new Date(c.promotedAt).getTime() >= Date.now() - 3 * 86_400_000) {
+      out.push({ id: promotedNoticeId(c.slotId, c.date), kind: 'log', date: c.date, href: '/classes', title: promotedNoticeTitle(c, today), body: `${c.boxName}. ${PROMOTED_BODY}` })
+      continue
+    }
     const fresh = new Date(c.bookedAt).getTime() >= dayAgo
     if (c.date > tomorrow && !fresh) continue
     out.push({

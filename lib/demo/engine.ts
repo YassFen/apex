@@ -7,6 +7,7 @@ import { demoAdminRpc } from './admin'
 import { demoAward, demoProgressRpc } from './progress'
 import { demoWellnessRpc } from './wellness'
 import { demoStoreRpc } from './store'
+import { demoAccessRpc } from './access'
 import { todayISO } from '@/lib/utils/dates'
 
 export type Row = Record<string, any>
@@ -192,6 +193,7 @@ export function runRpc(store: Store, fn: string, args: Row): { data: any; error:
   const wellness = demoWellnessRpc(store, fn, args, me)
   if (wellness) return wellness
   const shop = demoStoreRpc(store, fn, args, me); if (shop) return shop
+  const access = demoAccessRpc(store, fn, args, me); if (access) return access
   const current = (box: string, user: string) => (store.memberships ?? []).filter(m => m.box_id === box && m.user_id === user && m.status !== 'cancelled').sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0]
   const spendClass = (box: string, user: string, n: number) => { const m = current(box, user); if (m && m.kind === 'classes') m.classes_used = Math.max(0, m.classes_used + n) }
   if (fn === 'book_class') {
@@ -226,7 +228,7 @@ export function runRpc(store: Store, fn: string, args: Row): { data: any; error:
     if (had) {
       spendClass(b.box_id, user, -1)
       const next = list.filter(x => x.slot_id === args.p_slot && x.class_date === args.p_date && x.status === 'waitlist').sort((x, y) => (x.created_at < y.created_at ? -1 : 1))[0]
-      if (next) { next.status = 'booked'; spendClass(next.box_id, next.user_id, 1) }
+      if (next) { next.status = 'booked'; next.promoted_at = new Date().toISOString(); spendClass(next.box_id, next.user_id, 1) }
     }
     return { data: { ok: true }, error: null }
   }
